@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,300;0,500;1,300&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..600,0..100,0..1;1,9..144,300..600,0..100,0..1&family=Gowun+Batang:wght@400;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=20261104-01">
+  <link rel="stylesheet" href="style.css?v=20261123-01">
 </head>
 <body>
   <div class="ambient" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -83,6 +83,37 @@
           <p class="muted">클릭 시 이전에 입력한 내용이 유지된 채로 이동합니다.<br><small class="fine-note">(해당 기록은 현재 브라우저에만 저장됩니다.)</small></p>
         </div>
       </div>
+
+      <div class="card home-trend">
+        <h3 class="home-h">지금 인기 영상</h3>
+        <p class="muted">YouTube가 국가·카테고리별로 집계한 인기 영상 순위와 지표를 불러옵니다. 유튜브 앱의 인기 화면과 순서가 조금 다를 수 있습니다.</p>
+        <div class="grid">
+          <label class="field"><span>국가</span>
+            <select id="trRegion">
+              <option value="KR">한국</option><option value="US">미국</option><option value="JP">일본</option><option value="GB">영국</option>
+              <option value="TW">대만</option><option value="VN">베트남</option><option value="TH">태국</option><option value="ID">인도네시아</option>
+              <option value="IN">인도</option><option value="DE">독일</option><option value="FR">프랑스</option><option value="BR">브라질</option><option value="CA">캐나다</option>
+            </select>
+          </label>
+          <label class="field"><span>카테고리</span>
+            <select id="trCategory">
+              <option value="">전체</option><option value="10">음악</option><option value="20">게임</option><option value="24">엔터테인먼트</option>
+              <option value="25">뉴스·정치</option><option value="17">스포츠</option><option value="23">코미디</option><option value="22">인물·블로그</option>
+              <option value="26">노하우·스타일</option><option value="27">교육</option><option value="28">과학기술</option><option value="1">영화·애니메이션</option>
+              <option value="2">자동차</option><option value="15">반려동물·동물</option><option value="19">여행·이벤트</option>
+            </select>
+          </label>
+          <label class="field"><span>순위</span>
+            <select id="trCount"><option value="50">상위 50위</option><option value="100">상위 100위</option><option value="200">상위 200위</option></select>
+          </label>
+        </div>
+        <div class="row">
+          <span class="muted">할당량 약 2~8 (50위마다 1 + 구독자 조회)</span>
+          <button id="trRun" class="primary">불러오기</button>
+        </div>
+      </div>
+      <div id="trStatus" class="status-line"></div>
+      <div id="trResult"></div>
     </section>
 
     <!-- 채널 분석 -->
@@ -423,6 +454,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261104-01"></script>
+  <script src="app.js?v=20261123-01"></script>
 </body>
 </html>

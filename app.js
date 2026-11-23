@@ -56,6 +56,7 @@ function explainError(status, err) {
   if (/commentsDisabled/i.test(reason)) return '이 영상은 댓글이 사용 중지되어 있습니다.';
   if (/videoNotFound/i.test(reason)) return '영상을 찾을 수 없습니다.';
   if (/playlistNotFound/i.test(reason)) return '업로드 목록을 찾을 수 없습니다.';
+  if (/videoChartNotFound/i.test(reason)) return '이 국가에서는 해당 카테고리의 인기 순위를 제공하지 않습니다. 다른 카테고리를 골라 주세요.';
   return `API 오류 (${status}${reason ? ' · ' + reason : ''}) ${msg}`;
 }
 
@@ -1437,6 +1438,71 @@ function sendToVideos(ids) {
   toast(`영상 ${unique(ids).length}개를 입력했습니다. “분석하기”를 눌러 주세요.`);
 }
 
+/* ---------------- 홈: 지금 인기 영상 ---------------- */
+
+let trendData = null;
+
+async function runTrending() {
+  const regionCode = $('#trRegion').value, cat = $('#trCategory').value, want = +$('#trCount').value;
+  const vids = [];
+  let pageToken, quotaMsg = '';
+  try {
+    do {
+      setStatus('#trStatus', `인기 영상 불러오는 중… ${vids.length}개`, 'busy');
+      const d = await yt('videos', { part: 'snippet,statistics,contentDetails,player', chart: 'mostPopular', regionCode, videoCategoryId: cat, maxResults: 50, maxWidth: 1000, pageToken });
+      vids.push(...d.items.map(normVideo));
+      pageToken = d.nextPageToken;
+    } while (pageToken && vids.length < want);
+  } catch (e) {
+    if (!isQuotaError(e) || !vids.length) throw e;
+    quotaMsg = `${vids.length}위까지만 불러왔습니다.`;
+  }
+  if (!vids.length) throw new Error('불러올 인기 영상이 없습니다. 다른 국가나 카테고리를 골라 주세요.');
+  const list = vids.slice(0, want).map((v, i) => ({ ...v, rank: i + 1 }));
+  if (!quotaMsg) {
+    setStatus('#trStatus', '채널 구독자 수 조회 중…', 'busy');
+    try { await attachChannelStats(list); }
+    catch (e) { if (!isQuotaError(e)) throw e; quotaMsg = '순위는 모두 불러왔지만 구독자 수는 불러오지 못했습니다.'; }
+  }
+  trendData = {
+    list,
+    region: $('#trRegion').selectedOptions[0].textContent,
+    category: $('#trCategory').selectedOptions[0].textContent,
+    at: new Date(),
+  };
+  renderTrending();
+  if (quotaMsg) quotaNotice('#trStatus', quotaMsg);
+}
+
+function renderTrending() {
+  if (!trendData) return;
+  const { list, region, category, at } = trendData;
+  const cols = [{ key: 'rank', label: '순위', type: 'num' }, ...videoCols(true)];
+  const views = list.map(v => v.views);
+  const tv = sum(views);
+  const shorts = list.filter(v => v.isShort).length;
+  const body = block($('#trResult'), {
+    title: `${region} · ${category} 인기 영상 ${list.length}위`,
+    sub: `${at.toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 기준 · 열 제목을 누르면 정렬`,
+    actions: [
+      { label: '엑셀 다운로드', run: () => downloadXLSX(`인기영상_${region}_${category}`, [
+        { name: '조건', rows: [['항목', '내용'], ['국가', region], ['카테고리', category], ['순위 수', list.length], ['불러온 시각', at.toLocaleString('sv-SE')]], widths: [16, 30], header: true },
+        sheetFrom('인기 영상', [...cols, ...videoCsvExtra], list),
+      ]) },
+      { label: '영상들을 영상 비교·분석로 보내기', run: () => sendToVideos(list.map(v => v.id)) },
+      { label: '채널들을 채널 비교·분석로 보내기', run: () => sendToChannels(list.map(v => v.channelId)) },
+    ],
+  });
+  body.innerHTML = statCards([
+    ['평균 조회수', fmt.compact(mean(views)), `중앙값 ${fmt.compact(median(views))}`],
+    ['전체 참여율', fmt.pct(tv ? sum(list.map(v => (v.likes || 0) + (v.comments || 0))) / tv : null), '(좋아요+댓글) ÷ 조회수'],
+    ['쇼츠 비중', fmt.pct(list.length ? shorts / list.length : null), `쇼츠 ${shorts}개 · 일반 영상 ${list.length - shorts}개`],
+    ['게시 후 경과', `${fmt.dec(median(list.map(v => v.ageDays)))}일`, '중앙값'],
+    ['채널 수', `${unique(list.map(v => v.channelId)).length}개`, '순위에 오른 서로 다른 채널'],
+  ]) + '<div class="trtbl"></div>';
+  renderTable($('.trtbl', body), cols, list, { sortKey: 'rank', dir: 1 });
+}
+
 /* ---------------- 탭: 댓글 수집 ---------------- */
 
 let commentData = { video: null, comments: [] };
@@ -2089,6 +2155,7 @@ function init() {
   syncChScope();
   $('#chType').onchange = syncChTypeInfo;
   $('#vRun').onclick = () => run($('#vRun'), '#vStatus', runVideos);
+  $('#trRun').onclick = () => run($('#trRun'), '#trStatus', runTrending);
   $('#sRun').onclick = () => run($('#sRun'), '#sStatus', runSearch);
   $('#cRun').onclick = () => run($('#cRun'), '#cStatus', runComments);
   $('#tRun').onclick = () => run($('#tRun'), '#tStatus', runThumbs);

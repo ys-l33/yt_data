@@ -547,3 +547,5 @@ table.data th.grp-start, table.data td.grp-start, table.data tr.group-row th.grp
 .stats-caption .tag.vid { background: var(--tint-2); }
 
 #chScopeSummary { word-break: keep-all; }
+.home-trend { margin-top: 22px; }
+.home-trend .muted, #trResult .stat .sub { word-break: keep-all; }

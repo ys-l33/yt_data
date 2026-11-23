@@ -549,3 +549,7 @@ table.data th.grp-start, table.data td.grp-start, table.data tr.group-row th.grp
 #chScopeSummary { word-break: keep-all; }
 .home-trend { margin-top: 22px; }
 .home-trend .muted, #trResult .stat .sub { word-break: keep-all; }
+/* 보내기용 선택 체크박스 */
+table.data th.sel, table.data td.sel { width: 1%; padding: 0 2px 0 10px; cursor: default; }
+.sel-box { display: inline-flex; align-items: center; justify-content: center; padding: 8px; cursor: pointer; }
+.sel-box input { width: 16px; height: 16px; margin: 0; accent-color: var(--green); cursor: pointer; }

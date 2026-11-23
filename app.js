@@ -425,7 +425,7 @@ function renderTable(el, cols, rows, { sortKey = null, dir = -1, onRowClick, row
       const isNum = c.type && c.type !== 'text';
       const arrow = sortKey === c.key ? (dir > 0 ? ' ▲' : ' ▼') : '';
       const gs = groupStart.has(j) ? ' grp-start' : '';
-      if (c.sortable === false) return `<th class="${c.cls || ''}${gs}">${esc(c.label)}</th>`;
+      if (c.sortable === false) return `<th class="${c.cls || ''}${gs}">${c.headHtml ? c.headHtml() : esc(c.label)}</th>`;
       return `<th data-k="${c.key}" class="${isNum ? 'num' : ''} ${c.cls || ''}${gs} ${sortKey === c.key ? 'sorted' : ''}">${esc(c.label)}${arrow}</th>`;
     }).join('');
     // 열 묶음 제목 줄 (같은 group이 이어진 열끼리 합친다)
@@ -455,7 +455,7 @@ function renderTable(el, cols, rows, { sortKey = null, dir = -1, onRowClick, row
       return;
     }
     const tr = e.target.closest('tr[data-i]');
-    if (tr && onRowClick && !e.target.closest('a, button')) onRowClick(rows[+tr.dataset.i], tr);
+    if (tr && onRowClick && !e.target.closest('a, button, input, label')) onRowClick(rows[+tr.dataset.i], tr);
   };
   draw();
   return { sortState: () => ({ sortKey, dir }) };
@@ -1244,6 +1244,7 @@ async function runSearch() {
     started: false,
     dropped: 0, kindDropped: 0, removed: 0,
     undo: [],             // 삭제 취소용: [{ item, index }]
+    sel: new Set(),       // 보내기용으로 체크한 결과 id
     sort: {},
   };
   const { quotaMsg } = await searchMore(session, count);
@@ -1315,6 +1316,44 @@ const searchChannelCols = [
   { key: 'createdAt', label: '개설일', type: 'date' },
   { key: 'country', label: '국가', type: 'text' },
 ];
+// 표에서 체크한 행만 골라 보내기. sel은 고른 id를 담는 Set (정렬·다시 그리기에도 유지)
+const selectCol = (sel, list) => ({
+  key: '_sel', label: '선택', type: 'text', sortable: false, cls: 'sel',
+  headHtml: () => {
+    const n = list().filter(r => sel.has(r.id)).length;
+    return `<label class="sel-box" title="전체 선택/해제"><input type="checkbox" class="sel-all" aria-label="전체 선택" ${n && n === list().length ? 'checked' : ''} data-partial="${n > 0 && n < list().length ? 1 : ''}"></label>`;
+  },
+  html: r => `<label class="sel-box"><input type="checkbox" class="sel-one" data-sel="${esc(r.id)}" aria-label="선택" ${sel.has(r.id) ? 'checked' : ''}></label>`,
+});
+
+function bindSelect(tableEl, sel, list, onChange) {
+  const syncHead = () => {
+    const all = $('.sel-all', tableEl);
+    if (!all) return;
+    const n = list().filter(r => sel.has(r.id)).length;
+    all.checked = n > 0 && n === list().length;
+    all.indeterminate = n > 0 && n < list().length;
+  };
+  tableEl.addEventListener('change', e => {
+    if (e.target.matches('.sel-one')) {
+      if (e.target.checked) sel.add(e.target.dataset.sel); else sel.delete(e.target.dataset.sel);
+    } else if (e.target.matches('.sel-all')) {
+      const on = e.target.checked;
+      list().forEach(r => (on ? sel.add(r.id) : sel.delete(r.id)));
+      tableEl.querySelectorAll('.sel-one').forEach(c => { c.checked = on; });
+    } else return;
+    syncHead();
+    onChange();
+  });
+  // 정렬로 표를 다시 그리면 머리 체크박스의 '일부 선택' 상태를 다시 맞춘다
+  new MutationObserver(syncHead).observe(tableEl, { childList: true });
+  syncHead();
+}
+
+// 고른 게 있으면 고른 것만, 없으면 전체
+const picked = (list, sel) => { const p = list.filter(r => sel.has(r.id)); return p.length ? p : list; };
+const pickLabel = (list, sel, unit) => { const n = list.filter(r => sel.has(r.id)).length; return n ? `선택한 ${unit} ${n}개` : `전체 ${unit} ${list.length}개`; };
+
 const deleteCol = {
   key: '_del', label: '삭제', type: 'text', sortable: false, cls: 'del',
   html: r => `<button type="button" class="row-del" data-del="${esc(r.id)}" title="목록에서 삭제" aria-label="목록에서 삭제">×</button>`,
@@ -1373,10 +1412,10 @@ function renderSearch() {
     sub,
     actions: [
       ...(isVideo ? [
-        { label: '영상들을 영상 비교·분석로 보내기', run: () => sendToVideos(list.map(v => v.id)) },
-        { label: '채널들을 채널 비교·분석로 보내기', run: () => sendToChannels(list.map(v => v.channelId)) },
+        { label: '영상 비교·분석로 보내기', run: () => sendToVideos(picked(list, s.sel).map(v => v.id)) },
+        { label: '채널 비교·분석로 보내기', run: () => sendToChannels(picked(list, s.sel).map(v => v.channelId)) },
       ] : [
-        { label: '채널 비교·분석로 보내기', run: () => sendToChannels(list.map(c => c.id)) },
+        { label: '채널 비교·분석로 보내기', run: () => sendToChannels(picked(list, s.sel).map(c => c.id)) },
       ]),
       { label: '엑셀 다운로드', run: () => downloadTable(`${isVideo ? '검색' : '채널검색'}_${s.q}`, '검색 결과', csvCols, list) },
     ],
@@ -1396,7 +1435,19 @@ function renderSearch() {
     </div>
     <div class="stable"></div>`;
   const tableEl = $('.stable', body);
-  const table = renderTable(tableEl, [deleteCol, ...cols], list, s.sort);
+  const table = renderTable(tableEl, [selectCol(s.sel, () => list), deleteCol, ...cols], list, s.sort);
+  const card = $('#sResult .card');
+  const syncLabels = () => {
+    if (isVideo) {
+      const what = pickLabel(list, s.sel, '영상');
+      $('[data-a="0"]', card).textContent = `${what} → 영상 비교·분석로 보내기`;
+      $('[data-a="1"]', card).textContent = `${what}의 채널 → 채널 비교·분석로 보내기`;
+    } else {
+      $('[data-a="0"]', card).textContent = `${pickLabel(list, s.sel, '채널')} → 채널 비교·분석로 보내기`;
+    }
+  };
+  bindSelect(tableEl, s.sel, () => list, syncLabels);
+  syncLabels();
   tableEl.addEventListener('click', e => {
     const btn = e.target.closest('[data-del]');
     if (!btn) return;
@@ -1405,6 +1456,7 @@ function renderSearch() {
     if (index < 0) return;
     s.undo.push({ item: s.results[index], index });
     s.results.splice(index, 1);
+    s.sel.delete(btn.dataset.del);
     s.removed++;
     renderSearch();
   });
@@ -1466,6 +1518,7 @@ async function runTrending() {
   }
   trendData = {
     list,
+    sel: new Set(),
     region: $('#trRegion').selectedOptions[0].textContent,
     category: $('#trCategory').selectedOptions[0].textContent,
     at: new Date(),
@@ -1476,7 +1529,7 @@ async function runTrending() {
 
 function renderTrending() {
   if (!trendData) return;
-  const { list, region, category, at } = trendData;
+  const { list, region, category, at, sel } = trendData;
   const cols = [{ key: 'rank', label: '순위', type: 'num' }, ...videoCols(true)];
   const views = list.map(v => v.views);
   const tv = sum(views);
@@ -1489,10 +1542,16 @@ function renderTrending() {
         { name: '조건', rows: [['항목', '내용'], ['국가', region], ['카테고리', category], ['순위 수', list.length], ['불러온 시각', at.toLocaleString('sv-SE')]], widths: [16, 30], header: true },
         sheetFrom('인기 영상', [...cols, ...videoCsvExtra], list),
       ]) },
-      { label: '영상들을 영상 비교·분석로 보내기', run: () => sendToVideos(list.map(v => v.id)) },
-      { label: '채널들을 채널 비교·분석로 보내기', run: () => sendToChannels(list.map(v => v.channelId)) },
+      { label: '영상 비교·분석로 보내기', run: () => sendToVideos(picked(list, sel).map(v => v.id)) },
+      { label: '채널 비교·분석로 보내기', run: () => sendToChannels(picked(list, sel).map(v => v.channelId)) },
     ],
   });
+  const card = $('#trResult .card');
+  const syncLabels = () => {
+    const what = pickLabel(list, sel, '영상');
+    $('[data-a="1"]', card).textContent = `${what} → 영상 비교·분석로 보내기`;
+    $('[data-a="2"]', card).textContent = `${what}의 채널 → 채널 비교·분석로 보내기`;
+  };
   body.innerHTML = statCards([
     ['평균 조회수', fmt.compact(mean(views)), `중앙값 ${fmt.compact(median(views))}`],
     ['전체 참여율', fmt.pct(tv ? sum(list.map(v => (v.likes || 0) + (v.comments || 0))) / tv : null), '(좋아요+댓글) ÷ 조회수'],
@@ -1500,7 +1559,10 @@ function renderTrending() {
     ['게시 후 경과', `${fmt.dec(median(list.map(v => v.ageDays)))}일`, '중앙값'],
     ['채널 수', `${unique(list.map(v => v.channelId)).length}개`, '순위에 오른 서로 다른 채널'],
   ]) + '<div class="trtbl"></div>';
-  renderTable($('.trtbl', body), cols, list, { sortKey: 'rank', dir: 1 });
+  const tableEl = $('.trtbl', body);
+  renderTable(tableEl, [selectCol(sel, () => list), ...cols], list, { sortKey: 'rank', dir: 1 });
+  bindSelect(tableEl, sel, () => list, syncLabels);
+  syncLabels();
 }
 
 /* ---------------- 탭: 댓글 수집 ---------------- */

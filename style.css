@@ -598,5 +598,31 @@ table.data th.sel, table.data td.sel { width: 1%; padding: 0 2px 0 10px; cursor:
 .ai-ad h4 .sent { margin-left: 6px; font-family: var(--f-body); }
 .ai-ad .muted { font-size: 12.5px; margin: 10px 0 0; }
 .ai-foot { font-size: 12px; margin: 14px 0 0; }
-#claudeKeyCard h2 em { font-style: normal; font-size: 13px; font-family: var(--f-body); }
 .cai .tablewrap { margin-bottom: 22px; }
+
+/* ---------- 로그인 · 영상 분석 · 종합 분석 ---------- */
+.login-gate {
+  position: fixed; inset: 0; z-index: 100;
+  display: grid; place-items: center; padding: 24px;
+  background: var(--green);
+}
+.login-gate[hidden] { display: none; }
+.login-gate .modal-sheet { width: min(460px, 100%); }
+#loginButton { margin: 20px 0 6px; min-height: 44px; }
+.account-row { display: flex; align-items: center; gap: 12px; }
+.account-row img { width: 40px; height: 40px; border-radius: 50%; }
+.cvid, .call { border: 1px solid var(--rule-2); padding: 18px 20px; margin: 0 0 22px; background: var(--paper-hi); }
+.call { border-color: var(--ink); }
+.cvid h4, .call h4 { margin: 0 0 10px; font-family: var(--f-title); font-size: 15px; }
+.cvid h4 .muted, .call h4 .muted { font-family: var(--f-body); font-weight: 400; font-size: 12px; }
+.cvid .ai-head h4, .call .ai-head h4 { font-size: 17px; margin-bottom: 4px; }
+.cvid .status-line:empty, .call .status-line:empty { display: none; }
+.cvid .status-line, .call .status-line { margin: 10px 0 0; }
+.cvid .tablewrap, .call .tablewrap { margin-bottom: 22px; }
+.vid-meta { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: -6px 0 18px; font-size: 13.5px; }
+.vid-meta b { margin-right: 6px; }
+.vid-seg td.text, .call td.text { text-align: left; white-space: normal; min-width: 220px; }
+.nowrap { white-space: nowrap; }
+.tlink { font-family: var(--f-cond); font-size: 14px; color: var(--ink); text-decoration: underline; text-decoration-color: var(--green); margin-right: 4px; }
+.all-headline { font-family: var(--f-title); font-size: 18px; font-weight: 700; margin: 16px 0 0; word-break: keep-all; }
+.call button[disabled] { opacity: .45; cursor: not-allowed; }

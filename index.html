@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,300;0,500;1,300&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..600,0..100,0..1;1,9..144,300..600,0..100,0..1&family=Gowun+Batang:wght@400;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=20261123-02">
+  <link rel="stylesheet" href="style.css?v=20261218-01">
 </head>
 <body>
   <div class="ambient" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -322,7 +322,7 @@
 
     <!-- 댓글 수집 -->
     <section id="tab-comments" class="panel">
-      <div class="panel-head"><span class="kicker">(04) — COMMENTS</span><h2 class="title">댓글 분석</h2><p class="panel-desc">최상위 댓글을 수집합니다. 100개당 할당량 1이 사용됩니다.</p></div>
+      <div class="panel-head"><span class="kicker">(04) — COMMENTS</span><h2 class="title">댓글 분석</h2><p class="panel-desc">최상위 댓글을 수집합니다. 100개당 할당량 1이 사용됩니다. 수집 후 Claude API 키가 있으면 AI로 긍정·부정, 속성별 반응, 광고 가능성을 분석할 수 있습니다.</p></div>
       <div class="card">
         <div class="grid">
           <label class="field wide">
@@ -388,7 +388,7 @@
 
     <!-- 설정 -->
     <section id="tab-settings" class="panel">
-      <div class="panel-head"><span class="kicker">(06) — SETTINGS</span><h2 class="title">API 키 설정</h2><p class="panel-desc">본인의 YouTube Data API 키를 연결·관리하고, 발급 방법과 할당량 기준을 확인합니다.</p></div>
+      <div class="panel-head"><span class="kicker">(06) — SETTINGS</span><h2 class="title">API 키 설정</h2><p class="panel-desc">본인의 YouTube Data API 키와 (선택) Claude API 키를 연결·관리하고, 발급 방법과 할당량 기준을 확인합니다.</p></div>
       <div class="card">
         <h2>YouTube Data API 키</h2>
         <div class="row keyrow">
@@ -403,6 +403,29 @@
         </div>
         <div id="keyMsg" class="status-line"></div>
         <p class="muted">키는 서버로 전송되지 않고, 이 브라우저에서 Google API로만 직접 전달됩니다.</p>
+      </div>
+
+      <div class="card" id="claudeKeyCard">
+        <h2>Claude API 키 <em class="muted">(선택 · 댓글 AI 감성 분석용)</em></h2>
+        <div class="row keyrow">
+          <input id="aiKeyInput" type="password" placeholder="sk-ant-로 시작하는 API 키" autocomplete="off" spellcheck="false">
+          <button id="aiKeyShow" class="ghost" type="button">보기</button>
+        </div>
+        <label class="check"><input id="aiKeyRemember" type="checkbox" checked> 이 브라우저에 저장 (끄면 탭을 닫을 때 사라짐)</label>
+        <div class="row">
+          <button id="aiKeySave" class="primary">저장</button>
+          <button id="aiKeyTest" class="ghost">연결 테스트</button>
+          <button id="aiKeyDelete" class="ghost danger">키 삭제</button>
+        </div>
+        <div id="aiKeyMsg" class="status-line"></div>
+        <p class="muted">키는 이 브라우저에서 Anthropic API로만 직접 전달됩니다. AI 분석을 누르면 댓글 본문(작성자 이름 제외)과 영상 제목·설명이 Anthropic으로 전송됩니다.</p>
+        <h3 class="modal-sub">발급 방법</h3>
+        <ol class="steps">
+          <li><a href="https://platform.claude.com/" target="_blank" rel="noopener">Claude Console</a>에 가입합니다. claude.ai 요금제(Pro·Max 등)와는 별도 계정·별도 결제입니다.</li>
+          <li><b>Billing</b>에서 크레딧을 충전합니다. 처음엔 5달러 정도면 충분합니다. 월 사용 한도도 걸어 둘 수 있습니다.</li>
+          <li><b>API Keys → Create Key</b>로 키를 만들어 복사한 뒤 위 칸에 붙여넣고 <b>저장</b>하세요.</li>
+        </ol>
+        <p class="muted">쓴 만큼만 차감됩니다. 댓글 분석 화면에서 실행 전에 예상 비용을 보여줍니다.</p>
       </div>
 
       <div class="card">
@@ -454,6 +477,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261123-02"></script>
+  <script src="app.js?v=20261218-01"></script>
 </body>
 </html>

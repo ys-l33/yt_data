@@ -553,3 +553,50 @@ table.data th.grp-start, table.data td.grp-start, table.data tr.group-row th.grp
 table.data th.sel, table.data td.sel { width: 1%; padding: 0 2px 0 10px; cursor: default; }
 .sel-box { display: inline-flex; align-items: center; justify-content: center; padding: 8px; cursor: pointer; }
 .sel-box input { width: 16px; height: 16px; margin: 0; accent-color: var(--green); cursor: pointer; }
+
+/* ---------- 댓글 AI 감성 분석 ---------- */
+:root {
+  --s-pos: #3F9E6B;   /* 긍정: 진한 초록 */
+  --s-neg: #F0A58A;   /* 부정: 밝은 코랄 (명도 차이로 초록과 구분) */
+  --s-mix: #A291DC;   /* 복합: 라벤더 */
+  --s-neu: #D6D9D2;   /* 중립: 회색 */
+}
+.cai { border: 1px solid var(--rule-2); padding: 18px 20px; margin: 0 0 22px; background: var(--paper-hi); }
+.cai h4 { margin: 0 0 10px; font-family: var(--f-title); font-size: 15px; }
+.cai h4 .muted { font-family: var(--f-body); font-weight: 400; font-size: 12px; }
+.ai-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.ai-head > div:first-child { flex: 1; min-width: 240px; }
+.ai-head h4 { font-size: 17px; margin-bottom: 4px; }
+.ai-head p { margin: 0; font-size: 13px; word-break: keep-all; }
+.ai-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ai-model { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.ai-model select { padding: 6px 8px; font-size: 13px; }
+.ai-est { font-size: 13px; }
+.cai .status-line:empty { display: none; }
+.cai .status-line { margin: 10px 0 0; }
+.ai-summary { margin: 16px 0 18px; padding: 12px 14px; border-left: 3px solid var(--green); background: var(--tint); line-height: 1.65; word-break: keep-all; }
+.ai-sent { margin: 16px 0 22px; }
+.sbar { display: flex; height: 22px; gap: 2px; margin-bottom: 10px; }
+.sbar .seg { border: 0; padding: 0; min-width: 4px; cursor: pointer; }
+.sbar .seg:hover { filter: brightness(.92); }
+.s-pos { background: var(--s-pos); }
+.s-neg { background: var(--s-neg); }
+.s-mix { background: var(--s-mix); }
+.s-neu { background: var(--s-neu); }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+.sent { display: inline-block; padding: 1px 8px; font-size: 11px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.sent.s-pos { color: #fff; }
+.ai-asp td { vertical-align: middle; }
+.ai-asp .chip { white-space: nowrap; }
+.ai-asp .chip b:empty { display: none; }
+.abar { display: flex; height: 10px; min-width: 120px; }
+.ai-sw ul, .ai-ad ul { margin: 0; padding-left: 18px; }
+.ai-sw li, .ai-ad li { margin-bottom: 8px; line-height: 1.5; word-break: keep-all; }
+.ai-sw li b { display: block; font-weight: 600; }
+.ai-sw li .muted { font-size: 12.5px; }
+.ai-ad { margin: 6px 0 12px; }
+.ai-ad h4 .sent { margin-left: 6px; font-family: var(--f-body); }
+.ai-ad .muted { font-size: 12.5px; margin: 10px 0 0; }
+.ai-foot { font-size: 12px; margin: 14px 0 0; }
+#claudeKeyCard h2 em { font-style: normal; font-size: 13px; font-family: var(--f-body); }
+.cai .tablewrap { margin-bottom: 22px; }

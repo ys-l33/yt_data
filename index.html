@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,300;0,500;1,300&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..600,0..100,0..1;1,9..144,300..600,0..100,0..1&family=Gowun+Batang:wght@400;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=20261218-02">
+  <link rel="stylesheet" href="style.css?v=20261218-03">
 </head>
 <body>
   <div class="ambient" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -47,7 +47,7 @@
     <button role="tab" data-tab="channels"><span class="no">01</span>채널 비교·분석</button>
     <button role="tab" data-tab="videos"><span class="no">02</span>영상 비교·분석</button>
     <button role="tab" data-tab="search"><span class="no">03</span>키워드 검색</button>
-    <button role="tab" data-tab="comments"><span class="no">04</span>영상·댓글 분석</button>
+    <button role="tab" data-tab="comments"><span class="no">04</span>영상 리포트</button>
     <button role="tab" data-tab="thumbs"><span class="no">05</span>썸네일 다운로드</button>
     <button role="tab" data-tab="settings"><span class="no">06</span>API 키 설정</button>
   </nav>
@@ -322,7 +322,7 @@
 
     <!-- 댓글 수집 -->
     <section id="tab-comments" class="panel">
-      <div class="panel-head"><span class="kicker">(04) — COMMENTS</span><h2 class="title">영상·댓글 분석</h2><p class="panel-desc">최상위 댓글을 수집합니다. 100개당 할당량 1이 사용됩니다. 수집 후 AI로 영상 자체(장면·화면 속 글자·말한 내용)와 댓글 반응을 분석하고 둘을 합친 종합 분석을 만들 수 있습니다.</p></div>
+      <div class="panel-head"><span class="kicker">(04) — VIDEO REPORT</span><h2 class="title">영상 리포트</h2><p class="panel-desc">영상 하나를 깊게 봅니다. “분석 시작”을 누르면 댓글을 모은 뒤 AI가 영상 자체(장면·화면 속 글자·말한 내용)와 댓글 반응을 분석하고, 둘을 합친 종합 리포트를 만듭니다. 댓글 100개당 YouTube 할당량 1이 사용됩니다.</p></div>
       <div class="card">
         <div class="grid">
           <label class="field wide">
@@ -348,12 +348,21 @@
             <select id="cMax"><option>100</option><option selected>500</option><option>1000</option><option>3000</option><option value="all">댓글 전체</option></select>
           </label>
           <label class="field wide">
-            <span>언급 키워드 <em>쉼표로 구분</em></span>
+            <span>언급 키워드 <em>쉼표로 구분 · 브랜드나 제품 이름을 넣으면 AI 분석에도 반영됩니다</em></span>
             <input id="cKeywords" type="text" placeholder="예: 예금 토큰">
+          </label>
+          <label class="field span2">
+            <span>댓글·종합 분석 모델 <em>Claude</em></span>
+            <select id="cModel"></select>
+          </label>
+          <label class="field check-field span2">
+            <span>영상 분석 <em>Gemini</em></span>
+            <span class="check"><input id="cWithVideo" type="checkbox" checked> 영상 자체도 분석 <em>(1~5분쯤 더 걸림)</em></span>
           </label>
         </div>
         <div class="row">
-          <button id="cRun" class="primary">수집하기</button>
+          <button id="cCollect" class="ghost">댓글만 수집</button>
+          <button id="cRun" class="primary">분석 시작</button>
         </div>
       </div>
       <div id="cStatus" class="status-line"></div>
@@ -470,6 +479,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261218-02"></script>
+  <script src="app.js?v=20261218-03"></script>
 </body>
 </html>

@@ -64,7 +64,7 @@ ${str(input.description, 6000) || '(없음)'}
 </description>
 
 (1) 영상 자체 분석 결과:
-${str(JSON.stringify(input.video ?? null, null, 1), 200_000)}
+${input.video ? str(JSON.stringify(input.video, null, 1), 200_000) : '(없음: 영상 분석을 하지 않았거나 실패했습니다. 영상 제목과 설명, 댓글만으로 판단하세요.)'}
 
 (2) 댓글 분석 결과:
 ${str(JSON.stringify(input.comments ?? null, null, 1), 200_000)}`;

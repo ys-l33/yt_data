@@ -1969,13 +1969,24 @@ async function onGoogleCredential({ credential }) {
   }
 }
 
+const canUseAi = () => !!currentUser?.ai;
+
 function renderAccount() {
+  applyAccess();
   const el = $('#accountInfo');
   if (!el) return;
   el.innerHTML = currentUser
-    ? `<div class="account-row">${currentUser.picture ? `<img src="${esc(currentUser.picture)}" alt="" referrerpolicy="no-referrer">` : ''}<div><b>${esc(currentUser.name || currentUser.email)}</b><div class="muted">${esc(currentUser.email)}</div></div></div>`
+    ? `<div class="account-row">${currentUser.picture ? `<img src="${esc(currentUser.picture)}" alt="" referrerpolicy="no-referrer">` : ''}<div><b>${esc(currentUser.name || currentUser.email)}</b><div class="muted">${esc(currentUser.email)}</div></div></div>
+      <p class="access-line">${currentUser.ai ? '<span class="sent s-pos">AI 리포트 사용 가능</span>' : '<span class="sent s-neu">AI 리포트 권한 없음</span> <span class="muted">영상 리포트(AI 분석)는 관리자가 허용한 계정만 쓸 수 있습니다. 필요하면 관리자에게 이 이메일을 알려 주세요.</span>'}</p>`
     : '<span class="muted">로그인하지 않았습니다.</span>';
   $('#logoutBtn').hidden = !currentUser;
+}
+
+// 허용되지 않은 계정에는 영상 리포트(AI) 탭을 아예 보여 주지 않는다. 실제 차단은 서버가 한다.
+function applyAccess() {
+  const ok = canUseAi();
+  document.querySelectorAll('[data-tab="comments"], [data-go="comments"]').forEach(el => { el.hidden = !ok; });
+  if (!ok && $('#tab-comments').classList.contains('active')) switchTab('home');
 }
 
 async function logout() {
@@ -3023,6 +3034,7 @@ function resetPanel(name) {
 }
 
 function switchTab(name) {
+  if (name === 'comments' && !canUseAi()) { toast('영상 리포트는 관리자가 허용한 계정만 쓸 수 있습니다.'); name = 'home'; }
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
   if (name === 'home') renderRecent();

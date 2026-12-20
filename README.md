@@ -50,7 +50,7 @@ AI 분석은 사이트 관리자의 API 키로 서버(Vercel Functions)에서 �
 
 엑셀에는 "종합 분석", "영상 분석", "댓글 AI 요약", "댓글 속성별 반응" 시트가 추가됩니다.
 
-사이트는 팀원 전용입니다. 구글 로그인 후 `ALLOWED_EMAILS`에 있는 계정만 들어올 수 있고, 서버 API도 요청마다 허용 여부를 다시 확인합니다(목록에서 빼면 바로 막힘). 로그인은 7일 유지됩니다.
+이메일 인증이 된 구글 계정이면 누구나 로그인해 채널·영상·키워드 분석을 쓸 수 있습니다. **AI 영상 리포트(04 탭)는 `ALLOWED_EMAILS`에 있는 계정에만 보이고**, 서버의 AI API도 요청마다 허용 여부를 다시 확인합니다(목록에서 빼면 바로 막힘). 로그인은 7일 유지됩니다. 아무나 로그인하게 하려면 Google Cloud의 OAuth 앱을 게시(In production)해야 합니다. 테스트 모드에서는 Test users에 등록한 계정만 로그인할 수 있습니다. 게시할 때 개인정보처리방침 주소로 `/privacy.html`을 쓸 수 있습니다.
 
 ### 처음 설정 (관리자)
 
@@ -63,13 +63,13 @@ AI 분석은 사이트 관리자의 API 키로 서버(Vercel Functions)에서 �
 | 이름 | 값 |
 | --- | --- |
 | `GOOGLE_CLIENT_ID` | 2단계의 클라이언트 ID (`….apps.googleusercontent.com`) |
-| `ALLOWED_EMAILS` | 허용할 이메일을 쉼표로 구분. `@회사도메인.com`처럼 쓰면 그 도메인 전체 허용 |
+| `ALLOWED_EMAILS` | AI 리포트를 쓸 수 있는 이메일을 쉼표로 구분. `@회사도메인.com`처럼 쓰면 그 도메인 전체 허용 |
 | `SESSION_SECRET` | 32자 이상의 무작위 문자열 (예: `openssl rand -base64 48` 결과) |
 | `ANTHROPIC_API_KEY` | Claude API 키 |
 | `GEMINI_API_KEY` | Gemini API 키 |
 | `GEMINI_MODEL` | (선택) 영상 분석 모델. 기본 `gemini-4-hydrogen` |
 
-팀원을 추가·삭제하려면 `ALLOWED_EMAILS`를 고치고 다시 배포합니다. 회원별 사용 한도는 아직 없습니다.
+AI 리포트 사용자를 추가·삭제하려면 `ALLOWED_EMAILS`를 고치고 다시 배포합니다. 회원별 사용 한도는 아직 없습니다.
 
 영상 분석은 Gemini의 백그라운드 실행으로 맡기고 브라우저가 몇 초마다 결과를 확인하므로, 몇 분이 걸려도 서버 함수 시간 제한(`vercel.json`의 300초)에 걸리지 않습니다. 결과를 받으면 Gemini에 저장된 기록은 지웁니다. Vercel 무료(Hobby) 요금제는 비상업용이라 회사 업무용이면 Pro 요금제가 맞을 수 있습니다.
 

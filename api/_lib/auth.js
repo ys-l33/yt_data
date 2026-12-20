@@ -1,5 +1,6 @@
-// 구글 로그인 + 허용 목록(ALLOWED_EMAILS)에 있는 팀원만 들어오게 한다.
-// 데이터베이스 없이, 로그인하면 서명한 쿠키(7일)를 발급하고 요청마다 허용 목록을 다시 확인한다.
+// 구글 로그인. 이메일 인증이 된 구글 계정이면 누구나 로그인할 수 있고,
+// AI 리포트(서버의 Claude·Gemini 키를 쓰는 기능)는 허용 목록(ALLOWED_EMAILS)에 있는 계정만 쓸 수 있다.
+// 데이터베이스 없이, 로그인하면 서명한 쿠키(7일)를 발급하고 AI 요청마다 허용 목록을 다시 확인한다.
 import { createRemoteJWKSet, jwtVerify, SignJWT } from 'jose';
 import { HttpError, env } from './http.js';
 
@@ -52,7 +53,8 @@ export async function sessionCookie(user) {
 
 export const clearCookie = `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
-export async function requireUser(request) {
+// ai: true(기본)면 허용 목록에 있는 계정만 통과한다. 로그인만 확인할 때는 { ai: false }.
+export async function requireUser(request, { ai = true } = {}) {
   const m = (request.headers.get('cookie') || '').match(new RegExp(`(?:^|;\\s*)${COOKIE}=([^;]+)`));
   if (!m) throw new HttpError(401, '로그인이 필요합니다.', LOGIN);
   let payload;
@@ -62,7 +64,8 @@ export async function requireUser(request) {
     if (e instanceof HttpError) throw e;
     throw new HttpError(401, '로그인이 만료되었습니다. 다시 로그인해 주세요.', LOGIN);
   }
-  // 허용 목록에서 빠진 사람은 쿠키가 남아 있어도 바로 막힌다
-  if (!isAllowed(payload.email)) throw new HttpError(403, '접근이 허용되지 않은 계정입니다. 관리자에게 문의해 주세요.', LOGIN);
-  return { email: payload.email, name: payload.name || '', picture: payload.picture || '' };
+  const allowed = isAllowed(payload.email);
+  // 허용 목록에서 빠진 사람은 쿠키가 남아 있어도 AI 기능이 바로 막힌다
+  if (ai && !allowed) throw new HttpError(403, 'AI 리포트는 관리자가 허용한 계정만 쓸 수 있습니다. 관리자에게 이메일 추가를 요청해 주세요.', { ai: false });
+  return { email: payload.email, name: payload.name || '', picture: payload.picture || '', ai: allowed };
 }

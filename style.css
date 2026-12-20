@@ -701,3 +701,5 @@ table.data th.sel, table.data td.sel { width: 1%; padding: 0 2px 0 10px; cursor:
   a { color: inherit; text-decoration: none; }
   .s-pos, .s-neg, .s-mix, .s-neu, .sbar .seg, .abar span, .st-done .rp-ico { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+.access-line { margin: 12px 0 0; font-size: 13px; }
+.access-line .sent { margin-right: 6px; }

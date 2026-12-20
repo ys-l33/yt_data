@@ -443,7 +443,7 @@ table.data th.del, table.data td.del { width: 1%; padding-left: 12px; padding-ri
 .compare { margin-bottom: 20px; padding: 14px 16px 12px; border: 1px solid var(--rule); background: var(--paper-hi); }
 .compare-head { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 12px; }
 .compare-head strong { font-family: var(--f-title); font-size: 15px; }
-.compare-head select { padding: 5px 9px; }
+.compare-head select { padding: 5px 36px 5px 9px; }
 .compare-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
 .compare-bars li { display: grid; grid-template-columns: minmax(120px, 240px) 1fr auto; align-items: center; gap: 12px; }
 .compare-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; text-decoration: none; font-size: 13px; }
@@ -673,3 +673,40 @@ table.data th.sel, table.data td.sel { width: 1%; padding: 0 2px 0 10px; cursor:
 
 /* 필터가 걸린 엑셀 다운로드 버튼 */
 .block-actions .dl-filtered { background: var(--ink); color: var(--ivory); border-color: var(--ink); }
+
+/* 드롭다운: 브라우저 기본 모양 대신 사이트 스타일 (화살표·테두리·호버) */
+select {
+  -webkit-appearance: none; appearance: none;
+  padding-right: 36px; cursor: pointer;
+  background-color: var(--paper-hi);
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%230E3B23' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),
+    linear-gradient(var(--rule), var(--rule));
+  background-repeat: no-repeat;
+  background-position: right 12px center, right 34px center;
+  background-size: 11px 7px, 1px 55%;
+  font-weight: 500;
+}
+select:hover:not(:disabled) { border-color: var(--ink); background-color: color-mix(in srgb, var(--green) 6%, var(--paper-hi)); }
+select:focus { background-color: var(--paper-hi); }
+select:disabled { cursor: default; }
+/* 지원하는 브라우저(최신 크롬·엣지)에서는 펼친 목록까지 사이트 스타일로 */
+@supports (appearance: base-select) {
+  select, select::picker(select) { appearance: base-select; }
+  select { display: inline-flex; align-items: center; }
+  select::picker-icon { display: none; }
+  select:open {
+    border-color: var(--ink);
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 6.5l5-5 5 5' fill='none' stroke='%230E3B23' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),
+      linear-gradient(var(--rule), var(--rule));
+  }
+  select::picker(select) {
+    border: 1px solid var(--ink); background: var(--paper-hi); padding: 4px; margin-top: 4px;
+    box-shadow: 0 10px 28px rgba(14, 59, 35, .16);
+  }
+  select option { padding: 8px 10px; font-size: 14px; color: var(--ink); cursor: pointer; }
+  select option::checkmark { content: '✓'; color: var(--green); font-weight: 700; margin-left: auto; order: 1; }
+  select option:hover, select option:focus-visible { background: var(--tint); outline: none; }
+  select option:checked { background: var(--tint-2); font-weight: 600; }
+}

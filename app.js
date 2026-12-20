@@ -1685,10 +1685,19 @@ function renderComments() {
   const body = block($('#cResult'), {
     title: video.title,
     sub: `<a href="${esc(video.url)}" target="_blank" rel="noopener">${esc(video.channelTitle)}</a> · 게시 ${esc(csvVal.date(video.publishedAt))} · 길이 ${esc(fmt.dur(video.duration))} · 조회수 ${fmt.num(video.views)} · 좋아요 ${fmt.num(video.likes)} · 전체 댓글 ${fmt.num(video.comments)}개(답글 포함) 중 ${fmt.num(comments.length)}개 수집`,
-    actions: [{
-      label: '엑셀 다운로드',
-      run: () => {
-        const f = commentData.filter, rows = f ? visible() : comments;
+    actions: [{ label: '엑셀 다운로드', run: () => download(true) }, { label: '전체 다운로드', run: () => download(false) }],
+  });
+  // 필터를 걸면 첫 버튼이 "필터 결과만" 버튼으로 바뀌고, 옆에 전체 다운로드 버튼이 생긴다
+  const syncDownload = () => {
+    const f = commentData.filter, [main, all] = document.querySelectorAll('#cResult .block-actions [data-a]');
+    if (!main) return;
+    main.classList.toggle('dl-filtered', !!f);
+    main.textContent = f ? `${filterLabel(f)} 댓글 ${fmt.num(visible().length)}개만 엑셀 다운로드` : `엑셀 다운로드 · 전체 ${fmt.num(comments.length)}개`;
+    all.hidden = !f;
+    all.textContent = `전체 ${fmt.num(comments.length)}개 다운로드`;
+  };
+  function download(useFilter) {
+        const f = useFilter ? commentData.filter : null, rows = f ? visible() : comments;
         const orderName = { relevance: '인기순', time: '최신순' }[commentData.order] || '';
         const info = [
           ['항목', '내용'],
@@ -1707,14 +1716,13 @@ function renderComments() {
           ...(keywords.length ? [['언급 키워드', keywords.join(', ')]] : []),
           ['내려받은 날짜', new Date().toLocaleString('sv-SE')],
         ];
-        downloadXLSX(`댓글_${video.id}${f ? '_' + (f.kind === 'ad' ? '광고언급' : f.value) : ''}`, [
+        const name = (video.title || video.id).replace(/\s+/g, ' ').trim().slice(0, 80);
+        downloadXLSX(`${name}_댓글${f ? '_' + (f.kind === 'ad' ? '광고언급' : f.value) : ''}`, [
           { name: '영상 정보', rows: info, widths: [20, 80], header: true },
           sheetFrom('댓글', csvCols, rows),
           ...aiSheets(),
         ]);
-      },
-    }],
-  });
+  }
 
   // 단어(토큰 일치) 또는 언급 키워드(부분 일치)로 댓글 거르기. 자주 쓰인 단어의 개수와 같은 기준이다.
   const tokenSets = comments.map(c => new Set(tokenize(c.text)));
@@ -1767,6 +1775,7 @@ function renderComments() {
       ? `<span>${esc(filterLabel(f)).replace(/“(.*)”/, '<b>“$1”</b>')} 댓글 ${fmt.num(rows.length)}개 표시 중</span><button type="button" class="ghost small" data-clear>필터 해제</button>`
       : '';
     renderTable($('.ctable', body), tableCols, rows);
+    syncDownload();
   };
   renderAiBox();
   body.onchange = e => {

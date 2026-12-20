@@ -670,3 +670,6 @@ table.data th.sel, table.data td.sel { width: 1%; padding: 0 2px 0 10px; cursor:
 .chist-acts { display: flex; gap: 6px; flex-shrink: 0; }
 .chist-del { color: var(--error); }
 .chist-empty { margin: 0; padding: 0 20px 14px; font-size: 13px; }
+
+/* 필터가 걸린 엑셀 다운로드 버튼 */
+.block-actions .dl-filtered { background: var(--ink); color: var(--ivory); border-color: var(--ink); }

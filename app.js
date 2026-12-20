@@ -819,6 +819,7 @@ function initPicker(root, { type, target, toUrl, single = false }) {
     const box = $(target);
     // 한 개만 받는 칸(댓글 분석)은 덮어쓰고, 목록 칸은 끝에 한 줄로 붙인다
     box.value = single ? toUrl(it.id) : (box.value.trim() ? box.value.replace(/\s*$/, '\n') : '') + toUrl(it.id);
+    box.dispatchEvent(new Event('input'));
     draw();
     toast(single ? `“${it.title}”을(를) 선택했습니다.` : `“${it.title}”을(를) 목록에 추가했습니다.`);
   };
@@ -1899,6 +1900,7 @@ const canUseAi = () => !!currentUser?.ai;
 
 function renderAccount() {
   applyAccess();
+  loadHistory();
   const el = $('#accountInfo');
   if (!el) return;
   el.innerHTML = currentUser
@@ -2151,6 +2153,136 @@ async function runAi({ restart = false } = {}) {
     if (aiRun.ctrl === ctrl) Object.assign(aiRun, { active: false, ctrl: null });
     if (commentData === mine) renderComments();
   }
+  // 분석한 결과가 있으면 (중지·오류로 일부만 끝났어도) 계정에 저장해 두고, 나중에 불러와 이어서 분석할 수 있게 한다
+  if (commentData === mine && comments.some(c => c.ai)) {
+    const msg = aiRun.msg, kind = aiRun.kind;
+    const r = await saveHistory(mine);
+    if (commentData === mine && !aiRun.active) aiSetStatus(`${msg} ${r.ok ? '· 내 계정에 저장했습니다.' : `· ${r.error}`}`, kind);
+  }
+}
+
+/* ---------------- 내 분석 기록 (계정에 저장) ----------------
+ * AI 분석이 끝나면 영상 정보·댓글(작성자 이름 제외)·AI 결과를 서버 DB에 계정별로 저장한다.
+ * 같은 영상 링크를 넣으면 불러오기를 안내하고, 불러오면 토큰 없이 그대로 다시 볼 수 있다. */
+const hist = { items: null, error: '', noDb: false, busy: false };
+const fmtSaved = d => new Date(d).toLocaleString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+async function loadHistory() {
+  if (!canUseAi()) { hist.items = null; renderHistory(); updateSavedHint(); return; }
+  try {
+    hist.items = (await api('history')).items || [];
+    hist.error = ''; hist.noDb = false;
+  } catch (e) {
+    hist.items = null;
+    hist.error = e.message;
+    hist.noDb = e.status === 503;
+  }
+  renderHistory();
+  updateSavedHint();
+}
+
+function renderHistory() {
+  const el = $('#cHistory');
+  if (!el) return;
+  el.hidden = !canUseAi() || (!hist.items && !hist.error);
+  if (el.hidden) return;
+  const items = hist.items || [];
+  const open = el.querySelector('details')?.open;
+  el.innerHTML = `<details ${open ? 'open' : ''}>
+    <summary><span class="chist-title">내 분석 기록</span> <span class="muted">${hist.items ? `${fmt.num(items.length)}개 · 이 계정에 저장된 댓글 AI 분석` : ''}</span></summary>
+    ${hist.error ? `<p class="muted chist-empty">${esc(hist.noDb ? '분석 기록 저장소가 아직 연결되지 않아 기록을 저장할 수 없습니다. (관리자: Vercel에 데이터베이스 연결)' : hist.error)}</p>`
+      : items.length ? `<ul class="chist-list">${items.map(it => `
+        <li>
+          <div class="chist-main"><b>${esc(it.title || it.video_id)}</b>
+            <span class="muted">${esc(it.channel)} · 댓글 ${fmt.num(it.comment_count)}개 · ${fmtSaved(it.saved_at)}${it.complete ? '' : ' · <em>분석 중단됨</em>'}</span></div>
+          <div class="chist-acts"><button type="button" class="ghost small" data-hopen="${esc(it.video_id)}">불러오기</button>
+            <button type="button" class="ghost small chist-del" data-hdel="${esc(it.video_id)}" aria-label="삭제">삭제</button></div>
+        </li>`).join('')}</ul>`
+      : '<p class="muted chist-empty">아직 저장된 분석이 없습니다. 댓글 AI 분석을 하면 자동으로 저장됩니다.</p>'}
+  </details>`;
+}
+
+function updateSavedHint() {
+  const el = $('#cSavedHint');
+  if (!el) return;
+  const id = parseVideoId($('#cVideo').value);
+  const it = id && canUseAi() && hist.items?.find(x => x.video_id === id);
+  const showing = commentData.video?.id === id && commentData.comments.some(c => c.ai);
+  el.hidden = !it || showing;
+  if (el.hidden) return;
+  el.innerHTML = `<span>이 영상은 <b>${fmtSaved(it.saved_at)}</b>에 분석해 저장한 기록이 있습니다 (댓글 ${fmt.num(it.comment_count)}개). 불러오면 할당량과 AI 비용 없이 바로 볼 수 있습니다.</span>
+    <button type="button" class="primary small" data-hopen="${esc(it.video_id)}">불러오기</button>`;
+}
+
+function historyPayload(d) {
+  const { video, comments, ai, order } = d;
+  return {
+    videoId: video.id,
+    title: video.title,
+    channel: video.channelTitle,
+    complete: !!ai?.summary && comments.every(c => c.ai),
+    data: {
+      v: 1,
+      video,
+      order,
+      keywords: $('#cKeywords').value,
+      // 작성자 이름·채널 주소는 저장하지 않는다
+      comments: comments.map(({ author, authorUrl, ...c }) => c),
+      ai: ai && { models: [...ai.models], usage: ai.usage, summary: ai.summary, groupMap: ai.groupMap ? [...ai.groupMap] : null },
+    },
+  };
+}
+
+async function saveHistory(d) {
+  if (!canUseAi() || hist.noDb) return { ok: false, error: hist.noDb ? '기록 저장소가 연결되지 않아 저장하지 못했습니다.' : '' };
+  const body = historyPayload(d);
+  if (JSON.stringify(body).length > 3_900_000) return { ok: false, error: '댓글이 너무 많아 계정에 저장하지 못했습니다(약 4MB 초과).' };
+  try {
+    await api('history', body);
+    loadHistory();
+    return { ok: true };
+  } catch (e) {
+    if (e.status === 503) { hist.noDb = true; renderHistory(); }
+    return { ok: false, error: `저장하지 못했습니다: ${e.message}` };
+  }
+}
+
+async function openSaved(videoId) {
+  if (aiRun.active && !confirm('AI 분석이 진행 중입니다. 멈추고 저장된 분석을 불러올까요?')) return;
+  setStatus('#cStatus', '저장된 분석을 불러오는 중…', 'busy');
+  try {
+    const { item } = await api(`history?video=${encodeURIComponent(videoId)}`);
+    const d = item.data;
+    const video = { ...d.video, publishedAt: new Date(d.video.publishedAt) };
+    const comments = d.comments.map(c => ({ ...c, author: '', authorUrl: '', publishedAt: new Date(c.publishedAt) }));
+    aiStop();
+    commentData = {
+      video, comments, filter: null, order: d.order,
+      ai: d.ai && { models: new Set(d.ai.models || []), usage: d.ai.usage || { in: 0, out: 0, krw: 0 }, summary: d.ai.summary || null, groupMap: d.ai.groupMap ? new Map(d.ai.groupMap) : null },
+    };
+    $('#cVideo').value = video.url || `https://www.youtube.com/watch?v=${video.id}`;
+    if (d.keywords != null) $('#cKeywords').value = d.keywords;
+    if (d.order) $('#cOrder').value = d.order;
+    renderComments();
+    updateSavedHint();
+    setStatus('#cStatus', `${fmtSaved(item.saved_at)}에 저장한 분석을 불러왔습니다. 댓글 작성자 이름은 저장하지 않아 비어 있습니다.`, 'ok');
+    if (!comments.every(c => c.ai) || !commentData.ai?.summary) aiSetStatus('분석이 끝나지 않은 기록입니다. “이어서 분석”으로 나머지를 분석할 수 있습니다.', 'stopped');
+    $('#cResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) {
+    setStatus('#cStatus', e.message, 'error');
+  }
+}
+
+async function deleteSaved(videoId) {
+  const it = hist.items?.find(x => x.video_id === videoId);
+  if (!confirm(`“${it?.title || videoId}” 분석 기록을 계정에서 삭제할까요? 되돌릴 수 없습니다.`)) return;
+  try {
+    await api('history', { action: 'delete', videoId });
+    toast('분석 기록을 삭제했습니다.');
+  } catch (e) {
+    toast(e.message);
+  }
+  loadHistory();
 }
 
 const sentTag = s => `<span class="sent s-${SENT_CLS[s]}">${esc(s)}</span>`;
@@ -2636,6 +2768,7 @@ function restoreRecent(item) {
   }
   if (item.tab === 'search') updateSearchCost();
   if (item.tab === 'channels') { syncChTypeInfo(); syncChScope(); }
+  if (item.tab === 'comments') updateSavedHint();
   switchTab(item.tab);
   window.scrollTo({ top: 0 });
   toast('그때 입력한 내용을 채웠습니다. 실행 버튼을 눌러 주세요.');
@@ -2738,7 +2871,7 @@ function resetPanel(name) {
   }
   if (name === 'videos') videoResults = [];
   if (name === 'search') { searchSession = null; searchResults = []; updateSearchCost(); }
-  if (name === 'comments') { aiStop(); commentData = { video: null, comments: [] }; }
+  if (name === 'comments') { aiStop(); commentData = { video: null, comments: [] }; setTimeout(updateSavedHint); }
   if (name === 'thumbs') thumbResults = [];
 }
 
@@ -2774,6 +2907,12 @@ function init() {
     $(s).onkeydown = e => { if (e.key === 'Enter') $('#sRun').click(); };
   });
   $('#cVideo').onkeydown = e => { if (e.key === 'Enter') $('#cRun').click(); };
+  $('#cVideo').addEventListener('input', updateSavedHint);
+  $('#tab-comments').addEventListener('click', e => {
+    const o = e.target.closest('[data-hopen]'), d = e.target.closest('[data-hdel]');
+    if (o) openSaved(o.dataset.hopen);
+    if (d) deleteSaved(d.dataset.hdel);
+  });
   $('#cKeywords').oninput = () => renderComments();
   ['#sType', '#sCount', '#sPeriod'].forEach(s => { $(s).onchange = updateSearchCost; });
   $('#sCountCustom').oninput = updateSearchCost;

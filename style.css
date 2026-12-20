@@ -652,3 +652,21 @@ table.data th.sel, table.data td.sel { width: 1%; padding: 0 2px 0 10px; cursor:
 
 .access-line { margin: 12px 0 0; font-size: 13px; }
 .access-line .sent { margin-right: 6px; }
+
+/* 내 분석 기록 */
+.saved-hint { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; background: var(--tint); border-left: 3px solid var(--green); font-size: 13px; line-height: 1.5; word-break: keep-all; }
+.chist { padding: 0; margin-top: 14px; }
+.chist summary { cursor: pointer; padding: 14px 20px; list-style: none; display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.chist summary::-webkit-details-marker { display: none; }
+.chist summary::before { content: '▸'; color: var(--ink-2); transition: transform .15s; display: inline-block; }
+.chist details[open] summary::before { transform: rotate(90deg); }
+.chist-title { font-weight: 600; font-size: 14px; }
+.chist-list { list-style: none; margin: 0; padding: 0 20px 12px; max-height: 360px; overflow: auto; }
+.chist-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--rule); }
+.chist-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.chist-main b { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chist-main .muted { font-size: 12px; }
+.chist-main em { font-style: normal; color: var(--error); }
+.chist-acts { display: flex; gap: 6px; flex-shrink: 0; }
+.chist-del { color: var(--error); }
+.chist-empty { margin: 0; padding: 0 20px 14px; font-size: 13px; }

@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,300;0,500;1,300&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..600,0..100,0..1;1,9..144,300..600,0..100,0..1&family=Gowun+Batang:wght@400;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=20261220-11">
+  <link rel="stylesheet" href="style.css?v=20261220-12">
 </head>
 <body>
   <div class="ambient" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -329,6 +329,7 @@
             <span>영상 URL 또는 ID</span>
             <input id="cVideo" type="text" placeholder="https://www.youtube.com/watch?v=xxxxxxxxxxx">
           </label>
+          <div id="cSavedHint" class="saved-hint wide" hidden></div>
           <div class="picker wide" data-kind="video">
             <div class="picker-row">
               <span class="picker-label">검색해서 선택</span>
@@ -356,6 +357,7 @@
           <button id="cRun" class="primary">수집하기</button>
         </div>
       </div>
+      <div id="cHistory" class="card chist" hidden></div>
       <div id="cStatus" class="status-line"></div>
       <div id="cResult"></div>
     </section>
@@ -472,6 +474,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261220-11"></script>
+  <script src="app.js?v=20261220-13"></script>
 </body>
 </html>

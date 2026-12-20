@@ -1928,6 +1928,13 @@ async function logout() {
 /* ---------------- 댓글 AI 감성 분석 (Claude, 서버 경유) ---------------- */
 
 // 가격은 1M 토큰당 달러(2026-11 목록가). 예상 비용 표시에만 쓴다.
+// AI가 근거 댓글을 "a", "b" 또는 a / b 처럼 여러 개 붙여 줄 때 따옴표를 떼고 나눈다.
+function splitQuotes(t) {
+  const s = String(t || '').trim();
+  const quoted = [...s.matchAll(/["“”]([^"“”]{2,}?)["“”]/g)].map(m => m[1].trim()).filter(Boolean);
+  const parts = quoted.length ? quoted : s.split(/\s+\/\s+/);
+  return parts.map(x => x.replace(/^["“”'\s]+|["“”'\s]+$/g, '')).filter(Boolean).slice(0, 3);
+}
 const AI_MODELS = [
   { id: 'claude-opus-5-5', label: 'Opus 5.5 · 가장 정확', in: 4, out: 20 },
   { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5 · 중간', in: 2, out: 10 },
@@ -2216,9 +2223,13 @@ function renderAiBox() {
       </tr>`).join('')}</tbody>
     </table></div>` : ''}
     ${s ? `
-    <div class="two-col ai-sw">
-      <div><h4>시청자가 꼽은 장점</h4>${s.strengths.length ? `<ul>${s.strengths.map(x => `<li><b>${esc(x.point)}</b><span class="muted">“${esc(x.evidence)}”</span></li>`).join('')}</ul>` : '<p class="muted">-</p>'}</div>
-      <div><h4>시청자가 꼽은 단점</h4>${s.weaknesses.length ? `<ul>${s.weaknesses.map(x => `<li><b>${esc(x.point)}</b><span class="muted">“${esc(x.evidence)}”</span></li>`).join('')}</ul>` : '<p class="muted">-</p>'}</div>
+    <div class="two-col ai-sw">${[['pos', '댓글 긍정 의견', s.strengths], ['neg', '댓글 부정 의견', s.weaknesses]].map(([k, t, list]) => `
+      <div class="op op-${k}"><h4><span class="dot s-${k}"></span>${t} <span class="muted">${list.length}개</span></h4>
+        ${list.length ? `<ol class="op-list">${list.map((x, i) => `
+          <li class="op-card"><span class="op-no">${String(i + 1).padStart(2, '0')}</span><div>
+            <b>${esc(x.point)}</b>
+            <div class="op-quotes">${splitQuotes(x.evidence).map(q => `<q>${esc(q)}</q>`).join('')}</div></div></li>`).join('')}</ol>` : '<p class="muted">-</p>'}
+      </div>`).join('')}
     </div>
     <div class="ai-ad">
       <h4>광고·협찬 가능성 <span class="muted">(댓글·설명란 기준)</span> <span class="sent s-${adLevelCls[s.ad.level] || 'neu'}">${esc(s.ad.level)}</span></h4>
@@ -2257,8 +2268,8 @@ function aiSheets() {
       ['광고 언급 댓글', agg.ad],
       ...(s ? [
         ['요약', s.summary],
-        ...s.strengths.map((x, i) => [`장점 ${i + 1}`, `${x.point} — “${x.evidence}”`]),
-        ...s.weaknesses.map((x, i) => [`단점 ${i + 1}`, `${x.point} — “${x.evidence}”`]),
+        ...s.strengths.map((x, i) => [`긍정 의견 ${i + 1}`, `${x.point} — ${splitQuotes(x.evidence).map(q => `“${q}”`).join(', ')}`]),
+        ...s.weaknesses.map((x, i) => [`부정 의견 ${i + 1}`, `${x.point} — ${splitQuotes(x.evidence).map(q => `“${q}”`).join(', ')}`]),
         ['광고·협찬 가능성', s.ad.level],
         ...s.ad.reasons.map((r, i) => [`광고 판단 근거 ${i + 1}`, r]),
       ] : [['요약', '모든 댓글 분석이 끝나지 않아 요약이 없습니다.']]),

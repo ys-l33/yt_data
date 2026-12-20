@@ -607,8 +607,16 @@ table.data th.sel, table.data td.sel { width: 1%; padding: 0 2px 0 10px; cursor:
 .abar { display: flex; height: 10px; min-width: 120px; }
 .ai-sw ul, .ai-ad ul { margin: 0; padding-left: 18px; }
 .ai-sw li, .ai-ad li { margin-bottom: 8px; line-height: 1.5; word-break: keep-all; }
-.ai-sw li b { display: block; font-weight: 600; }
-.ai-sw li .muted { font-size: 12.5px; }
+.ai-sw { gap: 18px; }
+.ai-sw h4 { display: flex; align-items: center; gap: 2px; }
+.op-list { list-style: none; margin: 0; padding: 0 !important; display: grid; gap: 8px; }
+.ai-sw .op-card { display: flex; gap: 12px; margin: 0; padding: 12px 14px; background: var(--paper-hi); border: 1px solid var(--rule); border-left: 3px solid var(--s-pos); }
+.op-neg .op-card { border-left-color: var(--s-neg); }
+.op-no { font-family: var(--f-cond); font-size: 15px; font-weight: 600; color: var(--ink-2); line-height: 1.5; min-width: 18px; }
+.op-card b { display: block; font-weight: 600; margin-bottom: 6px; }
+.op-quotes { display: flex; flex-wrap: wrap; gap: 6px; }
+.op-quotes q { quotes: "“" "”"; font-size: 12.5px; color: var(--ink-2); padding: 3px 9px; background: var(--tint); border-radius: 4px; line-height: 1.45; }
+.op-neg .op-quotes q { background: color-mix(in srgb, var(--s-neg) 16%, var(--ivory)); }
 .ai-ad { margin: 6px 0 12px; }
 .ai-ad h4 .sent { margin-left: 6px; font-family: var(--f-body); }
 .ai-ad .muted { font-size: 12.5px; margin: 10px 0 0; }

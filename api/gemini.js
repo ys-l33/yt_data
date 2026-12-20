@@ -1,7 +1,7 @@
 // 유튜브 영상 자체(장면, 화면 속 글자, 말하는 내용)를 사이트 주인의 Gemini API 키로 분석한다.
 // 영상 분석은 몇 분씩 걸릴 수 있어 서버 함수 시간 제한에 걸리지 않도록 Gemini의 백그라운드 실행(Interactions API)을 먼저 쓴다.
-// 이 키에서 Interactions API를 쓸 수 없으면(404) 일반 generateContent로 바로 분석한다. 이때는 서버 시간 제한(약 5분) 안에 끝나야 한다.
-//   { videoId, title } → 분석 시작, { id } 를 돌려준다
+// 백그라운드 실행을 쓸 수 없는 키(무료 등급 등)면 바로 실행으로 분석한다(아래 STAGES 참고).
+//   { videoId, title } → 분석 시작. 백그라운드면 { pending, id }, 바로 끝나면 결과를 돌려준다
 //   { id }             → 진행 상태 확인. 끝났으면 결과를 돌려주고 Gemini에 저장된 기록을 지운다
 //   { id, cancel }     → 분석 중지
 import { GoogleGenAI } from '@google/genai';
@@ -28,38 +28,114 @@ function explain(e) {
   return new HttpError(502, `Gemini 오류${status ? ` (${status})` : ''}: ${e?.message || '알 수 없는 오류'}`);
 }
 
-let interactionsUnavailable = false; // 한 번 404가 나면 같은 서버 인스턴스에서는 바로 generateContent로 간다
+// 무료 등급 키에서는 백그라운드 실행·결과 저장(store)이 안 될 수 있어 아래 순서로 시도한다. 성공한 방식은 같은 서버 인스턴스에서 기억해 둔다.
+//   A. Interactions 백그라운드 실행 (유료 등급, 시간 제한 없음)
+//   B. Interactions 바로 실행, 저장 안 함 (약 5분 안에 끝나야 함)
+//   C. generateContent (약 5분 안에 끝나야 함)
+// 모두 404면 텍스트만으로 키를 확인해 영상 문제인지 키 문제인지 알려 준다.
+let preferred = null;
+const notFound = e => e?.status === 404;
+const prompt = title => `영상 제목: ${String(title || '').slice(0, 300)}\n이 영상을 분석해 주세요.`;
+const youtube = videoId => `https://www.youtube.com/watch?v=${videoId}`;
+const slowClient = version => new GoogleGenAI({ apiKey: env('GEMINI_API_KEY'), apiVersion: version, httpOptions: { timeout: 270_000 } });
 
-// 백그라운드 실행이 시작되면 { version, it }, generateContent로 바로 끝나면 Response를 돌려준다
-async function start({ videoId, title }) {
-  if (!/^[\w-]{11}$/.test(String(videoId || ''))) throw new HttpError(400, '영상 ID가 올바르지 않습니다.');
-  if (!interactionsUnavailable) {
-    let lastError;
-    outer: for (const version of VERSIONS) {
+function interact(ai, model, videoId, title, background) {
+  return ai.interactions.create({
+    model,
+    system_instruction: VIDEO_SYSTEM,
+    input: [
+      { type: 'text', text: prompt(title) },
+      { type: 'video', uri: youtube(videoId) },
+    ],
+    response_format: { type: 'text', mime_type: 'application/json', schema: VIDEO_SCHEMA },
+    generation_config: { thinking_level: 'low' },
+    background,
+    store: background, // 백그라운드 실행은 결과를 저장해 두었다가 꺼내 가는 방식이다. 결과를 읽은 뒤 지운다.
+  });
+}
+
+const STAGES = {
+  async background(videoId, title, tried) {
+    for (const version of VERSIONS) {
       for (const model of modelCandidates()) {
         try {
-          return { version, it: await createWith(client(version), model, videoId, title) };
+          return { version, it: await interact(client(version), model, videoId, title, true) };
         } catch (e) {
-          lastError = e;
-          if (e?.status !== 404) break outer;
-          console.warn(`Gemini ${version} 모델 ${model}을(를) 쓸 수 없어 다음 후보로 넘어갑니다: ${e?.message}`);
+          if (!notFound(e)) throw e;
+          tried.push(`백그라운드 ${version}/${model}`);
         }
       }
     }
-    if (lastError?.status !== 404) throw explain(lastError);
-    console.warn('Interactions API를 쓸 수 없어 generateContent로 분석합니다.');
-    interactionsUnavailable = true;
-  }
-  let lastError;
-  for (const version of VERSIONS) {
-    try {
-      return await generate(client(version), videoId, title);
-    } catch (e) {
-      lastError = e;
-      if (!e?.notFound) throw e;
+    return null;
+  },
+  async direct(videoId, title, tried) {
+    for (const version of ['v1beta', 'v1']) {
+      for (const model of modelCandidates().slice(0, 2)) {
+        try {
+          const it = await interact(slowClient(version), model, videoId, title, false);
+          return { version, it, stored: false };
+        } catch (e) {
+          if (!notFound(e)) throw e;
+          tried.push(`바로 실행 ${version}/${model}`);
+        }
+      }
     }
+    return null;
+  },
+  async generate(videoId, title, tried) {
+    for (const version of ['v1beta', 'v1']) {
+      const ai = slowClient(version);
+      const { ordered } = await pickModels(ai);
+      for (const model of ordered) {
+        try {
+          return await generateWith(ai, model, videoId, title);
+        } catch (e) {
+          if (!notFound(e)) throw e;
+          tried.push(`generateContent ${version}/${model}`);
+        }
+      }
+    }
+    return null;
+  },
+};
+
+// 백그라운드 실행이 시작되면 { version, it }, 바로 끝나면 Response를 돌려준다
+async function start({ videoId, title }) {
+  if (!/^[\w-]{11}$/.test(String(videoId || ''))) throw new HttpError(400, '영상 ID가 올바르지 않습니다.');
+  const order = preferred ? [preferred, ...Object.keys(STAGES).filter(k => k !== preferred)] : Object.keys(STAGES);
+  const tried = [];
+  for (const stage of order) {
+    let out;
+    try {
+      out = await STAGES[stage](videoId, title, tried);
+    } catch (e) {
+      if (e instanceof HttpError) throw e;
+      throw timeoutOr(e);
+    }
+    if (!out) continue;
+    preferred = stage;
+    console.log(`Gemini 영상 분석 방식: ${stage}`);
+    return out;
   }
-  throw lastError;
+  console.warn('Gemini 404, 시도한 조합:', tried.join(' | '));
+  throw await diagnose();
+}
+
+const timeoutOr = e => (/deadline|timed? ?out|abort/i.test(String(e?.message)) || e?.name === 'AbortError'
+  ? new HttpError(504, '영상이 길어 서버 처리 시간(약 5분) 안에 분석을 끝내지 못했습니다. 더 짧은 영상으로 시도해 주세요.')
+  : explain(e));
+
+// 모든 방식이 404일 때: 영상 없이 텍스트만 보내 키와 모델이 정상인지 확인한다
+async function diagnose() {
+  const ai = client('v1beta');
+  const { all, ordered } = await pickModels(ai);
+  const model = ordered[0] || modelCandidates()[1];
+  try {
+    await ai.models.generateContent({ model, contents: '안녕이라고만 답해 줘.' });
+  } catch (e) {
+    return new HttpError(502, `Gemini API 키로 간단한 텍스트 요청도 실패했습니다(${e?.status || '오류'}: ${String(e?.message || '').slice(0, 160)}). Google AI Studio에서 키를 새로 만들어 Vercel의 GEMINI_API_KEY에 넣고 다시 배포해 주세요.${all.length ? '' : ' (이 키로 볼 수 있는 모델 목록도 비어 있습니다.)'}`);
+  }
+  return new HttpError(422, `Gemini 키와 모델(${model})은 정상인데, Gemini가 이 영상을 찾지 못했습니다(404). 공개 영상인지, 소리가 있는 영상인지 확인하고 다른 영상으로 시도해 보세요. 유튜브 영상 분석은 Gemini에서 아직 미리보기 기능이라 일부 영상은 열리지 않을 수 있습니다.`);
 }
 
 // 이 키로 generateContent를 쓸 수 있는 모델 중 영상 분석에 맞는 것을 고른다 (빠른 flash 우선, 최신 버전 우선)
@@ -74,75 +150,45 @@ async function pickModels(ai) {
   } catch (e) {
     console.warn('모델 목록을 가져오지 못했습니다', e?.message);
   }
-  const usable = names.filter(n => /^gemini-/.test(n) && !/lite|tts|image|live|embed|audio|robotics|nano|banana|veo|imagen|aqa|computer|learnlm|gemma/i.test(n));
+  const usable = names.filter(n => /^gemini-/.test(n) && !/tts|image|live|embed|audio|robotics|nano|banana|veo|imagen|aqa|computer|learnlm|gemma/i.test(n));
   const ver = n => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
-  const score = n => (/flash/.test(n) ? 2 : /pro/.test(n) ? 1 : 0) * 100 + ver(n) * 10 - (/preview|exp/.test(n) ? 5 : 0) + (/latest/.test(n) ? 1 : 0);
+  const score = n => (/flash/.test(n) ? 2 : /pro/.test(n) ? 1 : 0) * 100 + ver(n) * 10 - (/lite/.test(n) ? 30 : 0) - (/preview|exp/.test(n) ? 5 : 0) + (/latest/.test(n) ? 1 : 0);
   usable.sort((a, b) => score(b) - score(a));
-  return { all: names, ordered: [...new Set([process.env.GEMINI_MODEL?.trim(), ...usable.slice(0, 3)].filter(Boolean))] };
+  const fallback = names.length ? [] : modelCandidates();
+  return { all: names, ordered: [...new Set([process.env.GEMINI_MODEL?.trim(), ...usable.slice(0, 3), ...fallback].filter(Boolean))] };
 }
 
-async function generate(ai, videoId, title) {
-  const { all, ordered } = await pickModels(ai);
-  if (!ordered.length) throw Object.assign(new HttpError(502, `이 Gemini API 키로 쓸 수 있는 영상 분석 모델을 찾지 못했습니다. Google AI Studio에서 키와 프로젝트를 확인해 주세요.${all.length ? ` (쓸 수 있는 모델: ${all.slice(0, 15).join(', ')})` : ''}`), { notFound: true });
-  let lastError;
-  for (const model of ordered) {
-    try {
-      const res = await ai.models.generateContent({
-        model,
-        contents: [{
-          role: 'user',
-          parts: [
-            { fileData: { fileUri: `https://www.youtube.com/watch?v=${videoId}`, mimeType: 'video/*' } },
-            { text: `영상 제목: ${String(title || '').slice(0, 300)}\n이 영상을 분석해 주세요.` },
-          ],
-        }],
-        config: {
-          systemInstruction: VIDEO_SYSTEM,
-          responseMimeType: 'application/json',
-          responseJsonSchema: VIDEO_SCHEMA,
-          mediaResolution: 'MEDIA_RESOLUTION_LOW', // 서버 시간 제한 안에 끝나도록 화면을 낮은 해상도로 본다
-          httpOptions: { timeout: 270_000 },
-        },
-      });
-      let data;
-      try {
-        data = JSON.parse(res.text || '');
-      } catch {
-        throw new HttpError(502, 'Gemini 응답을 읽지 못했습니다. 다시 시도해 주세요.');
-      }
-      const u = res.usageMetadata || {};
-      return json(200, { data, model, usage: { in: u.promptTokenCount || 0, out: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) } });
-    } catch (e) {
-      if (e instanceof HttpError) throw e;
-      lastError = e;
-      if (e?.status !== 404) break;
-      console.warn(`generateContent: 모델 ${model}을(를) 쓸 수 없습니다: ${e?.message}`);
-    }
-  }
-  if (lastError?.status === 404) throw Object.assign(new HttpError(502, `Gemini 모델을 찾지 못했습니다(404). 시도한 모델: ${ordered.join(', ')}. (Gemini 응답: ${String(lastError?.message || '').slice(0, 200)})`), { notFound: true });
-  if (/deadline|timed? ?out|abort/i.test(String(lastError?.message)) || lastError?.name === 'AbortError') throw new HttpError(504, '영상이 길어 서버 처리 시간(약 5분) 안에 분석을 끝내지 못했습니다. 더 짧은 영상으로 시도해 주세요.');
-  throw explain(lastError);
-}
-
-function createWith(ai, model, videoId, title) {
-  return ai.interactions.create({
-      model,
-      system_instruction: VIDEO_SYSTEM,
-      input: [
-        { type: 'text', text: `영상 제목: ${String(title || '').slice(0, 300)}\n이 영상을 분석해 주세요.` },
-        { type: 'video', uri: `https://www.youtube.com/watch?v=${videoId}` },
+async function generateWith(ai, model, videoId, title) {
+  const res = await ai.models.generateContent({
+    model,
+    contents: [{
+      role: 'user',
+      parts: [
+        { fileData: { fileUri: youtube(videoId) } }, // mimeType은 비워 둔다 (유튜브 주소는 Gemini가 알아서 처리)
+        { text: prompt(title) },
       ],
-      response_format: { type: 'text', mime_type: 'application/json', schema: VIDEO_SCHEMA },
-      generation_config: { thinking_level: 'low' },
-      background: true,
-      store: true, // 백그라운드 실행은 결과를 저장해 두었다가 꺼내 가는 방식이다. 결과를 읽은 뒤 지운다.
-    });
+    }],
+    config: {
+      systemInstruction: VIDEO_SYSTEM,
+      responseMimeType: 'application/json',
+      responseJsonSchema: VIDEO_SCHEMA,
+      mediaResolution: 'MEDIA_RESOLUTION_LOW', // 서버 시간 제한 안에 끝나도록 화면을 낮은 해상도로 본다
+    },
+  });
+  let data;
+  try {
+    data = JSON.parse(res.text || '');
+  } catch {
+    throw new HttpError(502, 'Gemini 응답을 읽지 못했습니다. 다시 시도해 주세요.');
+  }
+  const u = res.usageMetadata || {};
+  return json(200, { data, model, usage: { in: u.promptTokenCount || 0, out: (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) } });
 }
 
-async function result(version, it) {
+async function result(version, it, stored = true) {
   const ai = client(version);
   if (PENDING.has(it.status)) return json(200, { pending: true, id: `${version}~${it.id}`, status: it.status });
-  await ai.interactions.delete(it.id).catch(() => {}); // 기록 정리 (실패해도 결과에는 영향 없음)
+  if (stored) await ai.interactions.delete(it.id).catch(() => {}); // 기록 정리 (실패해도 결과에는 영향 없음)
   if (it.status !== 'completed') {
     const why = it.errors?.[0]?.message;
     throw new HttpError(502, `Gemini가 영상 분석을 끝내지 못했습니다 (${it.status})${why ? `: ${why}` : ''}. 다시 시도해 보세요.`);
@@ -162,7 +208,7 @@ export const POST = handle(async request => {
   const body = await readJson(request, 10_000);
   if (body.id === undefined) {
     const started = await start(body);
-    return started instanceof Response ? started : result(started.version, started.it); // generateContent는 결과가 바로 온다
+    return started instanceof Response ? started : result(started.version, started.it, started.stored !== false); // 바로 실행·generateContent는 결과가 바로 온다
   }
 
   // id는 "주소버전~작업ID" 모양이다

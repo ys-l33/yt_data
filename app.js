@@ -1768,7 +1768,7 @@ function renderComments() {
   };
   renderAiBox();
   body.onchange = e => {
-    if (e.target.matches('select[data-ai="model"]')) { store('claude_model', e.target.value); renderAiBox(); }
+    if (e.target.matches('input[data-ai="model"]')) { store('claude_model', e.target.value); renderAiBox(); }
   };
   body.onclick = e => {
     const act = e.target.closest('button[data-ai]')?.dataset.ai;
@@ -2167,8 +2167,9 @@ function renderAiBox() {
       <div><h4>댓글 AI 분석 <span class="muted">Claude</span></h4>
         <p class="muted">AI가 댓글을 하나씩 읽고 긍정·부정, 평가한 속성, 긍정어·부정어, 광고 언급을 판단합니다. 결과를 누르면 해당 댓글만 아래 표에 보여줍니다.</p></div>
       <div class="ai-controls">
-        <label class="ai-model"><span class="muted">모델</span>
-          <select data-ai="model" ${aiRun.active ? 'disabled' : ''}>${AI_MODELS.map(m => `<option value="${m.id}" ${m.id === model.id ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select></label>
+        <div class="ai-model" role="radiogroup" aria-label="분석 모델">${AI_MODELS.map(m => { const [name, sub] = m.label.split(' · '); return `
+          <label class="ai-opt${m.id === model.id ? ' on' : ''}${aiRun.active ? ' off' : ''}"><input type="radio" name="aiModel" data-ai="model" value="${m.id}" ${m.id === model.id ? 'checked' : ''} ${aiRun.active ? 'disabled' : ''}><b>${esc(name)}</b><small>${esc(sub || '')}</small></label>`; }).join('')}
+        </div>
         ${btn}
       </div>
     </div>

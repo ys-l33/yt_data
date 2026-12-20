@@ -467,6 +467,8 @@ button.chip:hover { border-color: var(--ink); background: var(--tint); }
 button.chip.on { background: var(--ink); border-color: var(--ink); color: var(--ivory); }
 button.chip.on b { color: var(--tint-2); }
 button.chip:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.chint { margin: 4px 0 18px; font-size: 13px; }
+.cfilter:empty { display: none; }
 .cfilter { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; min-height: 34px; margin-bottom: 10px; font-size: 13px; }
 .chip b { margin-left: 5px; font-family: var(--f-cond); font-weight: 500; font-size: 14px; color: var(--ink-2); }
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-bottom: 22px; }

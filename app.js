@@ -1753,6 +1753,7 @@ function renderComments() {
         ${keywords.length ? `<div class="chips">${mentions.map(([k, n]) => `<button type="button" class="chip" data-kind="kw" data-value="${esc(k)}">${esc(k)}<b>${n}개 · ${fmt.pct(comments.length ? n / comments.length : 0)}</b></button>`).join('')}</div>`
           : '<span class="muted">위 “언급 키워드” 칸에 특정 단어를 입력하면 해당 단어가 언급된 댓글 수와 비율을 보여줍니다. 입력 후 데이터를 다시 수집할 필요는 없습니다.</span>'}</div>
     </div>
+    <p class="muted chint">단어를 누르면 그 단어가 들어간 댓글만 볼 수 있습니다.</p>
     ${canUseAi() ? '<div class="cai"></div>' : ''}
     <div class="cfilter"></div>
     <div class="ctable"></div>`;
@@ -1763,7 +1764,7 @@ function renderComments() {
     const rows = visible();
     $('.cfilter', body).innerHTML = f
       ? `<span>${esc(filterLabel(f)).replace(/“(.*)”/, '<b>“$1”</b>')} 댓글 ${fmt.num(rows.length)}개 표시 중</span><button type="button" class="ghost small" data-clear>필터 해제</button>`
-      : '<span class="muted">단어를 누르면 그 단어가 들어간 댓글만 볼 수 있습니다.</span>';
+      : '';
     renderTable($('.ctable', body), tableCols, rows);
   };
   renderAiBox();

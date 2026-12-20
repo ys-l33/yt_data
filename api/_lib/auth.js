@@ -1,5 +1,5 @@
 // 구글 로그인. 이메일 인증이 된 구글 계정이면 누구나 로그인할 수 있고,
-// AI 리포트(서버의 Claude·Gemini 키를 쓰는 기능)는 허용 목록(ALLOWED_EMAILS)에 있는 계정만 쓸 수 있다.
+// 댓글 AI 분석(서버의 Claude 키를 쓰는 기능)은 허용 목록(ALLOWED_EMAILS)에 있는 계정만 쓸 수 있다.
 // 데이터베이스 없이, 로그인하면 서명한 쿠키(7일)를 발급하고 AI 요청마다 허용 목록을 다시 확인한다.
 import { createRemoteJWKSet, jwtVerify, SignJWT } from 'jose';
 import { HttpError, env } from './http.js';
@@ -66,6 +66,6 @@ export async function requireUser(request, { ai = true } = {}) {
   }
   const allowed = isAllowed(payload.email);
   // 허용 목록에서 빠진 사람은 쿠키가 남아 있어도 AI 기능이 바로 막힌다
-  if (ai && !allowed) throw new HttpError(403, 'AI 리포트는 관리자가 허용한 계정만 쓸 수 있습니다. 관리자에게 이메일 추가를 요청해 주세요.', { ai: false });
+  if (ai && !allowed) throw new HttpError(403, 'AI 분석은 관리자가 허용한 계정만 쓸 수 있습니다. 관리자에게 이메일 추가를 요청해 주세요.', { ai: false });
   return { email: payload.email, name: payload.name || '', picture: payload.picture || '', ai: allowed };
 }

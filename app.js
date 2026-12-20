@@ -1594,83 +1594,6 @@ function topWords(texts, limit = 40) {
 }
 
 async function runComments() {
-  const id = parseVideoId($('#rVideo').value);
-  if (!id) return toast('영상 URL이나 ID를 입력해 주세요.');
-  const all = $('#rMax').value === 'all';
-  const max = all ? Infinity : +$('#rMax').value, order = $('#rOrder').value;
-
-  setStatus('#rStatus', '영상 정보 확인 중…', 'busy');
-  const [video] = await fetchVideos([id]);
-  if (!video) throw new Error('영상을 찾을 수 없습니다.');
-  // 댓글 100개당 1 유닛이라 댓글이 아주 많은 영상은 전체 수집 전에 확인을 받는다 (댓글 수에는 답글도 포함돼 실제보다 크게 잡힌다)
-  const estimate = Math.ceil((video.comments || 0) / 100);
-  if (all && estimate > 200 && !confirm(`이 영상은 댓글이 약 ${fmt.num(video.comments)}개라 전체 수집에 할당량이 최대 ${fmt.num(estimate)} 유닛 정도 쓰일 수 있습니다. 계속할까요?`)) {
-    setStatus('#rStatus', '댓글 수집을 취소했습니다.', '');
-    return false;
-  }
-
-  const comments = [];
-  let pageToken, quotaHit = false;
-  try {
-    do {
-      setStatus('#rStatus', `댓글 수집 중… ${comments.length.toLocaleString()}개`, 'busy');
-      const d = await yt('commentThreads', { part: 'snippet', videoId: id, maxResults: 100, order, textFormat: 'plainText', pageToken });
-      for (const it of d.items) {
-        const s = it.snippet.topLevelComment.snippet;
-        comments.push({
-          id: it.id,
-          author: s.authorDisplayName,
-          authorUrl: s.authorChannelUrl,
-          text: s.textOriginal ?? s.textDisplay ?? '',
-          likes: s.likeCount || 0,
-          replies: it.snippet.totalReplyCount || 0,
-          publishedAt: new Date(s.publishedAt),
-          edited: s.updatedAt !== s.publishedAt,
-        });
-      }
-      pageToken = d.nextPageToken;
-    } while (pageToken && comments.length < max);
-  } catch (e) {
-    if (!isQuotaError(e) || !comments.length) throw e;
-    quotaHit = true;
-  }
-
-  aiStop();
-  commentData = { video, comments: comments.slice(0, max), filter: null, order, tab: 'raw' };
-  renderComments();
-  if (quotaHit) quotaNotice('#rStatus', `댓글 ${fmt.num(comments.length)}개까지만 수집했습니다.`);
-  addRecent('report', video.title);
-  return !quotaHit || comments.length > 0;
-}
-
-// “분석 시작”: 댓글 수집 → 영상 분석(Gemini)과 댓글 분석(Claude)을 동시에 → 종합 분석(Claude)
-async function runReport() {
-  if (!(await runComments())) return;
-  const mine = commentData;
-  mine.skipVideo = !$('#rWithVideo').checked;
-  mine.tab = 'overall';
-  renderComments();
-  if ($('#rStatus').classList.contains('busy')) setStatus('#rStatus', `댓글 ${fmt.num(mine.comments.length)}개를 모았습니다. AI 분석이 끝나면 아래에 리포트가 채워집니다.`, 'busy');
-  $('#rResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  await Promise.all([mine.skipVideo ? null : runVideoAi(), runAi()]);
-  if (commentData !== mine || mine.stopped || !mine.ai?.summary) return;
-  await runOverall();
-}
-
-const filterLabel = f => ({
-  word: `“${f.value}” 포함`,
-  kw: `“${f.value}” 언급`,
-  sent: `AI 감성 “${f.value}”`,
-  asp: `속성 “${f.value}” 언급`,
-  pw: `긍정어 “${f.value}”`,
-  nw: `부정어 “${f.value}”`,
-  ad: '광고 언급',
-}[f.kind] || '');
-
-// 04 댓글 분석: AI 없이 댓글 수집·자주 쓰인 단어·키워드 언급 (누구나 사용)
-let basicData = { video: null, comments: [] };
-
-async function runBasicComments() {
   const id = parseVideoId($('#cVideo').value);
   if (!id) return toast('영상 URL이나 ID를 입력해 주세요.');
   const all = $('#cMax').value === 'all';
@@ -1712,174 +1635,27 @@ async function runBasicComments() {
     quotaHit = true;
   }
 
-  basicData = { video, comments: comments.slice(0, max), filter: null, order };
-  renderBasicComments();
+  aiStop();
+  commentData = { video, comments: comments.slice(0, max), filter: null, order };
+  renderComments();
   if (quotaHit) quotaNotice('#cStatus', `댓글 ${fmt.num(comments.length)}개까지만 수집했습니다.`);
   addRecent('comments', video.title);
 }
 
-function renderBasicComments() {
-  const { video, comments } = basicData;
-  if (!video) return;
-  const keywords = $('#cKeywords').value.split(',').map(s => s.trim()).filter(Boolean);
-  const lower = comments.map(c => norm(c.text));
-  const mentions = keywords.map(k => {
-    const kl = norm(k);
-    const n = lower.filter(t => t.includes(kl)).length;
-    return [k, n];
-  });
-
-  const cols = [
-    { key: 'author', label: '작성자', type: 'text', html: r => r.authorUrl ? `<a href="${esc(r.authorUrl)}" target="_blank" rel="noopener">${esc(r.author)}</a>` : esc(r.author) },
-    { key: 'text', label: '댓글', type: 'text', cls: 'text' },
-    { key: 'likes', label: '좋아요', type: 'num' },
-    { key: 'replies', label: '답글', type: 'num' },
-    { key: 'publishedAt', label: '작성일', type: 'date' },
-  ];
-  const csvCols = [
-    ...cols.slice(0, 2),
-    ...keywords.map(k => ({ key: 'kw_' + k, label: `언급:${k}`, type: 'text', csv: r => (norm(r.text).includes(norm(k)) ? 1 : 0) })),
-    ...cols.slice(2),
-    { key: 'authorUrl', label: '작성자 채널', type: 'text' },
-    { key: 'id', label: '댓글ID', type: 'text' },
-  ];
-
-  const body = block($('#cResult'), {
-    title: video.title,
-    sub: `${esc(video.channelTitle)} · 조회수 ${fmt.num(video.views)} · 전체 댓글 ${fmt.num(video.comments)}개(답글 포함) 중 ${fmt.num(comments.length)}개 수집`,
-    actions: [{
-      label: '엑셀 다운로드',
-      run: () => {
-        const f = basicData.filter, rows = f ? visible() : comments;
-        const orderName = { relevance: '인기순', time: '최신순' }[basicData.order] || '';
-        const info = [
-          ['항목', '내용'],
-          ['영상 제목', video.title],
-          ['영상 URL', video.url],
-          ['채널', video.channelTitle],
-          ['채널 URL', `https://www.youtube.com/channel/${video.channelId}`],
-          ['게시일', csvVal.date(video.publishedAt)],
-          ['길이', fmt.dur(video.duration)],
-          ['조회수', video.views ?? ''],
-          ['좋아요', video.likes ?? ''],
-          ['댓글 수(답글 포함)', video.comments ?? ''],
-          ['수집 댓글 수', comments.length],
-          ...(orderName ? [['수집 순서', orderName]] : []),
-          ...(f ? [['필터', `“${f.value}” ${f.kind === 'word' ? '포함' : '언급'} 댓글 ${rows.length}개만`]] : []),
-          ...(keywords.length ? [['언급 키워드', keywords.join(', ')]] : []),
-          ['내려받은 날짜', new Date().toLocaleString('sv-SE')],
-        ];
-        downloadXLSX(`댓글_${video.id}${f ? '_' + f.value : ''}`, [
-          { name: '영상 정보', rows: info, widths: [20, 80], header: true },
-          sheetFrom('댓글', csvCols, rows),
-        ]);
-      },
-    }],
-  });
-
-  // 단어(토큰 일치) 또는 언급 키워드(부분 일치)로 댓글 거르기. 자주 쓰인 단어의 개수와 같은 기준이다.
-  const tokenSets = comments.map(c => new Set(tokenize(c.text)));
-  const matches = (f, i) => (f.kind === 'word' ? tokenSets[i].has(f.value) : lower[i].includes(norm(f.value)));
-  const visible = () => {
-    const f = basicData.filter;
-    return f ? comments.filter((_, i) => matches(f, i)) : comments;
-  };
-  if (basicData.filter?.kind === 'kw' && !keywords.includes(basicData.filter.value)) basicData.filter = null;
-
-  const likes = comments.map(c => c.likes);
-  const words = topWords(comments.map(c => c.text));
-  body.innerHTML = statCards([
-    ['수집 댓글', fmt.num(comments.length)],
-    ['댓글 좋아요 합계', fmt.compact(sum(likes)), `평균 ${fmt.dec(mean(likes))}`],
-    ['답글 합계', fmt.num(sum(comments.map(c => c.replies)))],
-    ['답글 달린 댓글', fmt.pct(comments.length ? comments.filter(c => c.replies > 0).length / comments.length : null), '대화가 일어나는 비율'],
-    ['영상 댓글율', fmt.pct(video.commentRate), '댓글 ÷ 조회수'],
-  ]) + `
-    <div class="two-col">
-      <div><h4>자주 쓰인 단어 <span class="muted">(댓글 수 기준)</span></h4>
-        <div class="chips">${words.map(([w, n]) => `<button type="button" class="chip" data-kind="word" data-value="${esc(w)}">${esc(w)}<b>${n}</b></button>`).join('') || '<span class="muted">-</span>'}</div></div>
-      <div><h4>언급 키워드</h4>
-        ${keywords.length ? `<div class="chips">${mentions.map(([k, n]) => `<button type="button" class="chip" data-kind="kw" data-value="${esc(k)}">${esc(k)}<b>${n}개 · ${fmt.pct(comments.length ? n / comments.length : 0)}</b></button>`).join('')}</div>`
-          : '<span class="muted">위 “언급 키워드” 칸에 특정 단어를 입력하면 해당 단어가 언급된 댓글 수와 비율을 보여줍니다. 입력 후 데이터를 다시 수집할 필요는 없습니다.</span>'}</div>
-    </div>
-    <div class="cfilter"></div>
-    <div class="ctable"></div>`;
-
-  const applyFilter = () => {
-    const f = basicData.filter;
-    body.querySelectorAll('.chip[data-kind]').forEach(c => {
-      const on = !!f && c.dataset.kind === f.kind && c.dataset.value === f.value;
-      c.classList.toggle('on', on);
-      c.setAttribute('aria-pressed', on);
-    });
-    const rows = visible();
-    $('.cfilter', body).innerHTML = f
-      ? `<span><b>“${esc(f.value)}”</b> ${f.kind === 'word' ? '포함' : '언급'} 댓글 ${fmt.num(rows.length)}개 표시 중</span><button type="button" class="ghost small" data-clear>필터 해제</button>`
-      : '<span class="muted">단어를 누르면 그 단어가 들어간 댓글만 볼 수 있습니다.</span>';
-    renderTable($('.ctable', body), cols, rows);
-  };
-  body.querySelector('.two-col').onclick = e => {
-    const chip = e.target.closest('.chip[data-kind]');
-    if (!chip) return;
-    const f = basicData.filter;
-    const same = f && f.kind === chip.dataset.kind && f.value === chip.dataset.value;
-    basicData.filter = same ? null : { kind: chip.dataset.kind, value: chip.dataset.value };
-    applyFilter();
-  };
-  $('.cfilter', body).onclick = e => {
-    if (e.target.closest('[data-clear]')) { basicData.filter = null; applyFilter(); }
-  };
-  applyFilter();
-}
-
-/* ---------------- 탭: AI 영상 리포트 ---------------- */
-
-const RTABS = [['overall', '종합'], ['video', '영상'], ['reaction', '댓글 반응'], ['raw', '댓글 원문']];
-
-function setReportTab(tab) {
-  commentData.tab = tab;
-  document.querySelectorAll('#rResult [role="tab"][data-rtab]').forEach(b => {
-    const on = b.dataset.rtab === tab;
-    b.setAttribute('aria-selected', on);
-    b.tabIndex = on ? 0 : -1;
-  });
-  document.querySelectorAll('#rResult .rpane').forEach(p => { p.hidden = p.dataset.pane !== tab; });
-  document.querySelectorAll('#rResult .rp-step').forEach(b => b.classList.toggle('on', b.dataset.rtab === tab));
-}
-
-// 진행 단계 표시줄 (각 단계를 누르면 그 탭으로 간다)
-function renderSteps() {
-  const el = $('#rResult .rp-steps');
-  if (!el) return;
-  const { comments, ai, videoAi, overall, skipVideo } = commentData;
-  const done = comments.filter(c => c.ai).length;
-  const steps = [
-    ['raw', '댓글 수집', 'done', `${fmt.num(comments.length)}개`],
-    ['video', '영상 분석', ...(vidRun.active ? ['busy', '보는 중'] : videoAi ? ['done', '완료'] : vidRun.kind === 'error' ? ['error', '실패'] : vidRun.kind === 'stopped' ? ['skip', '중지됨'] : skipVideo ? ['skip', '건너뜀'] : ['wait', '대기'])],
-    ['reaction', '댓글 분석', ...(aiRun.active ? ['busy', `${fmt.num(done)} / ${fmt.num(comments.length)}`] : ai?.summary && done === comments.length ? ['done', '완료'] : aiRun.kind === 'error' ? ['error', '실패'] : done ? ['partial', `일부 (${fmt.num(done)}개)`] : aiRun.kind === 'stopped' ? ['skip', '중지됨'] : ['wait', '대기'])],
-    ['overall', '종합 분석', ...(allRun.active ? ['busy', '정리 중'] : overall ? [overall.stale ? 'partial' : 'done', overall.stale ? '다시 만들 수 있음' : '완료'] : allRun.kind === 'error' ? ['error', '실패'] : allRun.kind === 'stopped' ? ['skip', '중지됨'] : ['wait', '대기'])],
-  ];
-  const icon = { done: '✓', busy: '<span class="spinner"></span>', error: '!', skip: '–', wait: '○', partial: '◐' };
-  const busy = aiRun.active || vidRun.active || allRun.active;
-  el.innerHTML = `<ol>${steps.map(([tab, label, st, detail]) => `<li><button type="button" class="rp-step st-${st}${commentData.tab === tab ? ' on' : ''}" data-rtab="${tab}">
-      <span class="rp-ico" aria-hidden="true">${icon[st]}</span><span><b>${label}</b><small>${esc(detail)}</small></span></button></li>`).join('')}</ol>
-    ${busy ? '<button type="button" class="ghost small" data-ai="stop-all">모두 중지</button>' : ''}`;
-}
-
-// 보고서 인쇄 (브라우저 인쇄 창에서 “PDF로 저장”을 고르면 PDF가 된다). 인쇄할 때는 모든 탭이 이어서 나온다.
-function printReport() {
-  const { video } = commentData;
-  if (!video) return;
-  const before = document.title;
-  document.title = `영상리포트_${video.title.replace(/[\\/:*?"<>|\n\r]+/g, ' ').trim().slice(0, 60)}`;
-  addEventListener('afterprint', () => { document.title = before; }, { once: true });
-  print();
-}
+const filterLabel = f => ({
+  word: `“${f.value}” 포함`,
+  kw: `“${f.value}” 언급`,
+  sent: `AI 감성 “${f.value}”`,
+  asp: `속성 “${f.value}” 언급`,
+  pw: `긍정어 “${f.value}”`,
+  nw: `부정어 “${f.value}”`,
+  ad: '광고 언급',
+}[f.kind] || '');
 
 function renderComments() {
   const { video, comments } = commentData;
   if (!video) return;
-  const keywords = $('#rKeywords').value.split(',').map(s => s.trim()).filter(Boolean);
+  const keywords = $('#cKeywords').value.split(',').map(s => s.trim()).filter(Boolean);
   const lower = comments.map(c => norm(c.text));
   const mentions = keywords.map(k => {
     const kl = norm(k);
@@ -1905,13 +1681,10 @@ function renderComments() {
     { key: 'id', label: '댓글ID', type: 'text' },
   ];
 
-  const body = block($('#rResult'), {
+  const body = block($('#cResult'), {
     title: video.title,
     sub: `<a href="${esc(video.url)}" target="_blank" rel="noopener">${esc(video.channelTitle)}</a> · 게시 ${esc(csvVal.date(video.publishedAt))} · 길이 ${esc(fmt.dur(video.duration))} · 조회수 ${fmt.num(video.views)} · 좋아요 ${fmt.num(video.likes)} · 전체 댓글 ${fmt.num(video.comments)}개(답글 포함) 중 ${fmt.num(comments.length)}개 수집`,
     actions: [{
-      label: '보고서 인쇄·PDF',
-      run: printReport,
-    }, {
       label: '엑셀 다운로드',
       run: () => {
         const f = commentData.filter, rows = f ? visible() : comments;
@@ -1966,7 +1739,7 @@ function renderComments() {
 
   const likes = comments.map(c => c.likes);
   const words = topWords(comments.map(c => c.text));
-  const raw = statCards([
+  body.innerHTML = statCards([
     ['수집 댓글', fmt.num(comments.length)],
     ['댓글 좋아요 합계', fmt.compact(sum(likes)), `평균 ${fmt.dec(mean(likes))}`],
     ['답글 합계', fmt.num(sum(comments.map(c => c.replies)))],
@@ -1974,27 +1747,15 @@ function renderComments() {
     ['영상 댓글율', fmt.pct(video.commentRate), '댓글 ÷ 조회수'],
   ]) + `
     <div class="two-col">
-      <div><h4>자주 쓰인 단어 <span class="muted">(댓글 수 기준, AI 없이 단순 집계)</span></h4>
+      <div><h4>자주 쓰인 단어 <span class="muted">(댓글 수 기준)</span></h4>
         <div class="chips">${words.map(([w, n]) => `<button type="button" class="chip" data-kind="word" data-value="${esc(w)}">${esc(w)}<b>${n}</b></button>`).join('') || '<span class="muted">-</span>'}</div></div>
       <div><h4>언급 키워드</h4>
         ${keywords.length ? `<div class="chips">${mentions.map(([k, n]) => `<button type="button" class="chip" data-kind="kw" data-value="${esc(k)}">${esc(k)}<b>${n}개 · ${fmt.pct(comments.length ? n / comments.length : 0)}</b></button>`).join('')}</div>`
           : '<span class="muted">위 “언급 키워드” 칸에 특정 단어를 입력하면 해당 단어가 언급된 댓글 수와 비율을 보여줍니다. 입력 후 데이터를 다시 수집할 필요는 없습니다.</span>'}</div>
     </div>
+    ${canUseAi() ? '<div class="cai"></div>' : ''}
     <div class="cfilter"></div>
     <div class="ctable"></div>`;
-
-  // 리포트: 진행 단계 + 안쪽 탭(종합 · 영상 · 댓글 반응 · 댓글 원문). 인쇄할 때는 모든 탭이 이어서 나온다.
-  $('.card', $('#rResult')).classList.add('report');
-  $('.block-head', $('#rResult')).insertAdjacentHTML('afterbegin', `<img class="rp-thumb" src="https://i.ytimg.com/vi/${esc(video.id)}/mqdefault.jpg" alt="">`);
-  body.innerHTML = `
-    <p class="print-only rp-print-meta">${esc(video.url)} · 리포트 작성 ${esc(new Date().toLocaleString('ko-KR'))}</p>
-    <div class="rp-steps"></div>
-    <div class="rtabs" role="tablist" aria-label="리포트 항목">${RTABS.map(([k, label]) => `<button type="button" role="tab" data-rtab="${k}" id="rtab-${k}" aria-controls="rpane-${k}">${label}</button>`).join('')}</div>
-    <section class="rpane" data-pane="overall" id="rpane-overall" role="tabpanel" aria-labelledby="rtab-overall"><div class="call"></div></section>
-    <section class="rpane" data-pane="video" id="rpane-video" role="tabpanel" aria-labelledby="rtab-video"><div class="cvid"></div></section>
-    <section class="rpane" data-pane="reaction" id="rpane-reaction" role="tabpanel" aria-labelledby="rtab-reaction"><div class="cai"></div></section>
-    <section class="rpane" data-pane="raw" id="rpane-raw" role="tabpanel" aria-labelledby="rtab-raw"><h4 class="pane-title">댓글 원문 <span class="muted">YouTube에서 모은 그대로</span></h4>${raw}</section>`;
-  setReportTab(commentData.tab || 'raw');
 
   const applyFilter = () => {
     const f = commentData.filter;
@@ -2005,32 +1766,23 @@ function renderComments() {
       : '<span class="muted">단어를 누르면 그 단어가 들어간 댓글만 볼 수 있습니다.</span>';
     renderTable($('.ctable', body), tableCols, rows);
   };
-  renderVideoAiBox();
   renderAiBox();
-  renderOverallBox();
+  body.onchange = e => {
+    if (e.target.matches('select[data-ai="model"]')) { store('claude_model', e.target.value); renderAiBox(); }
+  };
   body.onclick = e => {
-    const tabBtn = e.target.closest('[data-rtab]');
-    if (tabBtn) return setReportTab(tabBtn.dataset.rtab);
     const act = e.target.closest('button[data-ai]')?.dataset.ai;
-    if (act === 'stop-all') { commentData.stopped = true; return aiStop(); }
     if (act === 'run') return runAi();
     if (act === 'restart') return runAi({ restart: true });
     if (act === 'stop') return aiRun.ctrl?.abort();
-    if (act === 'vid-run') return runVideoAi();
-    if (act === 'vid-stop') return vidRun.ctrl?.abort();
-    if (act === 'all-run') return runOverall();
-    if (act === 'all-stop') return allRun.ctrl?.abort();
     const chip = e.target.closest('[data-kind][data-value]');
     if (!chip) return;
     const f = commentData.filter;
     const same = f && f.kind === chip.dataset.kind && f.value === chip.dataset.value;
     commentData.filter = same ? null : { kind: chip.dataset.kind, value: chip.dataset.value };
     applyFilter();
-    // 댓글 반응 탭에서 누르면 걸러진 댓글을 바로 보여준다
-    if (commentData.filter && !chip.closest('#rpane-raw')) {
-      setReportTab('raw');
-      $('.cfilter', body).scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    // AI 결과에서 누르면 걸러진 댓글 표로 바로 내려간다
+    if (commentData.filter && chip.closest('.cai')) $('.cfilter', body).scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
   $('.cfilter', body).onclick = e => {
     if (e.target.closest('[data-clear]')) { commentData.filter = null; applyFilter(); }
@@ -2038,7 +1790,7 @@ function renderComments() {
   applyFilter();
 }
 
-/* ---------------- 서버 API (로그인 · Claude · Gemini) ---------------- */
+/* ---------------- 서버 API (로그인 · Claude) ---------------- */
 
 // AI 키는 서버에만 있다. 브라우저는 로그인 쿠키로 우리 서버(/api)를 부른다.
 async function api(path, body, { signal } = {}) {
@@ -2150,16 +1902,19 @@ function renderAccount() {
   if (!el) return;
   el.innerHTML = currentUser
     ? `<div class="account-row">${currentUser.picture ? `<img src="${esc(currentUser.picture)}" alt="" referrerpolicy="no-referrer">` : ''}<div><b>${esc(currentUser.name || currentUser.email)}</b><div class="muted">${esc(currentUser.email)}</div></div></div>
-      <p class="access-line">${currentUser.ai ? '<span class="sent s-pos">AI 리포트 사용 가능</span>' : '<span class="sent s-neu">AI 리포트 권한 없음</span> <span class="muted">영상 리포트(AI 분석)는 관리자가 허용한 계정만 쓸 수 있습니다. 필요하면 관리자에게 이 이메일을 알려 주세요.</span>'}</p>`
+      <p class="access-line">${currentUser.ai ? '<span class="sent s-pos">댓글 AI 분석 사용 가능</span>' : '<span class="sent s-neu">댓글 AI 분석 권한 없음</span> <span class="muted">댓글 AI 분석은 관리자가 허용한 계정만 쓸 수 있습니다. 필요하면 관리자에게 이 이메일을 알려 주세요.</span>'}</p>`
     : '<span class="muted">로그인하지 않았습니다.</span>';
   $('#logoutBtn').hidden = !currentUser;
 }
 
-// 허용되지 않은 계정에는 영상 리포트(AI) 탭을 아예 보여 주지 않는다. 실제 차단은 서버가 한다.
+// 허용된 계정에만 댓글 분석 탭에 AI 분석 칸을 보여 준다. 실제 차단은 서버가 한다.
+let aiShown = null;
 function applyAccess() {
   const ok = canUseAi();
-  document.querySelectorAll('[data-tab="report"], [data-go="report"]').forEach(el => { el.hidden = !ok; });
-  if (!ok && $('#tab-report').classList.contains('active')) switchTab('home');
+  if (ok === aiShown) return;
+  aiShown = ok;
+  if (!ok) aiStop();
+  if (commentData.video) renderComments();
 }
 
 async function logout() {
@@ -2183,13 +1938,11 @@ const AI_PARALLEL = 4;    // 동시에 보내는 요청 수
 const SENTS = ['긍정', '부정', '복합', '중립'];
 const SENT_CLS = { 긍정: 'pos', 부정: 'neg', 복합: 'mix', 중립: 'neu' };
 
-const aiModel = () => AI_MODELS.find(m => m.id === ($('#rModel')?.value || store('claude_model'))) || AI_MODELS[0];
+const aiModel = () => AI_MODELS.find(m => m.id === store('claude_model')) || AI_MODELS[0];
 const modelLabel = id => AI_MODELS.find(m => m.id === id)?.label.split(' · ')[0] || id;
 
 // 실행 상태 (화면을 다시 그려도 유지). 댓글·영상·종합 분석이 각자 따로 돈다.
 const aiRun = { active: false, ctrl: null, msg: '', kind: '' };
-const vidRun = { active: false, ctrl: null, msg: '', kind: '' };
-const allRun = { active: false, ctrl: null, msg: '', kind: '' };
 
 function runSetStatus(run, sel, msg, kind = '') {
   run.msg = msg;
@@ -2199,7 +1952,9 @@ function runSetStatus(run, sel, msg, kind = '') {
 const aiSetStatus = (msg, kind) => runSetStatus(aiRun, '#aiStatus', msg, kind);
 
 function aiStop() {
-  for (const r of [aiRun, vidRun, allRun]) { r.ctrl?.abort(); r.msg = ''; r.kind = ''; }
+  aiRun.ctrl?.abort();
+  aiRun.msg = '';
+  aiRun.kind = '';
 }
 
 const cleanWord = w => String(w ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
@@ -2261,7 +2016,7 @@ const usageKrw = (u, model) => (u.in * model.in + u.out * model.out) / 1e6 * KRW
 
 const aiContext = () => {
   const v = commentData.video;
-  return { title: v.title, channel: v.channelTitle, keywords: $('#rKeywords').value.trim() };
+  return { title: v.title, channel: v.channelTitle, keywords: $('#cKeywords').value.trim() };
 };
 
 // 종합 분석에 넘기는 댓글 분석 요약
@@ -2294,7 +2049,6 @@ async function runAi({ restart = false } = {}) {
   ai.models.add(model.id);
   ai.summary = null; // 결과가 바뀌므로 요약은 다시 만든다
   ai.groupMap = null;
-  if (commentData.overall) commentData.overall.stale = true;
 
   const mine = commentData;
   const ctrl = new AbortController();
@@ -2391,209 +2145,10 @@ async function runAi({ restart = false } = {}) {
   }
 }
 
-/* ---------------- 영상 자체 분석 (Gemini, 서버 경유) ---------------- */
-
-// 중지(AbortSignal)하면 바로 끝나는 대기
-const wait = (ms, signal) => new Promise((resolve, reject) => {
-  const t = setTimeout(resolve, ms);
-  signal?.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('중지', 'AbortError')); }, { once: true });
-});
-const fmtElapsed = ms => { const s = Math.round(ms / 1000); return s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`; };
-
-// 서버가 Gemini에 분석을 맡기고(백그라운드) 몇 초마다 끝났는지 물어본다. 서버 시간 제한에 걸리지 않는다.
-async function runVideoAi() {
-  const { video } = commentData;
-  if (!video || vidRun.active) return;
-  if (commentData.videoAi && !confirm('영상 분석을 다시 할까요? 비용이 다시 듭니다.')) return;
-  const mine = commentData;
-  const ctrl = new AbortController(), { signal } = ctrl;
-  Object.assign(vidRun, { active: true, ctrl });
-  const t0 = Date.now();
-  const tick = () => runSetStatus(vidRun, '#vidStatus', `Gemini가 영상을 보는 중… ${fmtElapsed(Date.now() - t0)} 지남 · 영상 길이(${fmt.dur(video.duration)})에 따라 1~5분쯤 걸립니다. 다른 탭을 봐도 계속 진행됩니다.`, 'busy');
-  tick();
-  renderVideoAiBox();
-  let id = null;
-  try {
-    let r = await api('gemini', { videoId: video.id, title: video.title }, { signal });
-    let misses = 0;
-    while (r.pending) {
-      id = r.id;
-      await wait(4000, signal);
-      if (Date.now() - t0 > 20 * 60_000) throw new Error('영상 분석이 20분 넘게 끝나지 않아 멈췄습니다. 다시 시도해 주세요.');
-      tick();
-      try {
-        r = await api('gemini', { id }, { signal });
-        misses = 0;
-      } catch (e) {
-        // 잠깐 연결이 끊긴 정도는 다시 물어본다
-        if (e.name === 'AbortError' || e.status < 500 || ++misses >= 4) throw e;
-      }
-    }
-    id = null;
-    if (commentData !== mine) return;
-    commentData.videoAi = r;
-    if (commentData.overall) commentData.overall.stale = true;
-    runSetStatus(vidRun, '#vidStatus', `영상 분석 완료 · ${fmtElapsed(Date.now() - t0)} 걸림 · 사용 토큰 입력 ${fmt.num(r.usage.in)} · 출력 ${fmt.num(r.usage.out)}`, 'ok');
-  } catch (e) {
-    console.error(e);
-    if (id) api('gemini', { id, cancel: true }).catch(() => {}); // Gemini 쪽 작업도 멈춘다
-    if (commentData !== mine) return;
-    const aborted = e.name === 'AbortError';
-    runSetStatus(vidRun, '#vidStatus', aborted ? '중지했습니다.' : `${e.message} 영상 분석 없이도 댓글 분석과 종합 리포트는 만들 수 있습니다.`, aborted ? 'stopped' : 'error');
-  } finally {
-    if (vidRun.ctrl === ctrl) Object.assign(vidRun, { active: false, ctrl: null });
-    if (commentData === mine) { renderVideoAiBox(); renderOverallBox(); }
-  }
-}
-
-// "1:23" 같은 시각을 그 지점부터 재생하는 링크로
-function timeLink(t) {
-  const parts = String(t || '').trim().split(':').map(Number);
-  if (!parts.length || parts.some(isNaN)) return esc(t);
-  const secs = parts.reduce((a, b) => a * 60 + b, 0);
-  return `<a class="tlink" href="https://www.youtube.com/watch?v=${esc(commentData.video.id)}&t=${secs}s" target="_blank" rel="noopener">${esc(t)}</a>`;
-}
-
-function renderVideoAiBox() {
-  const el = $('#rResult .cvid');
-  if (!el) return;
-  const r = commentData.videoAi, d = r?.data;
-  const btn = vidRun.active
-    ? '<button type="button" class="ghost small" data-ai="vid-stop">중지</button>'
-    : `<button type="button" class="${d ? 'ghost' : 'primary'} small" data-ai="vid-run">${d ? '다시 분석' : '영상 분석하기'}</button>`;
-  const head = `
-    <div class="ai-head">
-      <div><h4>영상 분석 <span class="muted">Gemini</span></h4>
-        <p class="muted">AI가 영상을 직접 보고 장면, 화면 속 글자, 출연자가 말한 내용을 정리합니다. 공개 영상만 분석할 수 있습니다.</p></div>
-      <div class="ai-controls">${btn}</div>
-    </div>
-    <div id="vidStatus" class="status-line"></div>`;
-  renderSteps();
-  if (!d) {
-    el.innerHTML = head + (vidRun.active ? '' : `<p class="muted ai-empty">${commentData.skipVideo ? '이번 분석에서는 영상 분석을 건너뛰었습니다. 필요하면 위 버튼으로 따로 분석할 수 있습니다.' : '아직 영상 분석을 하지 않았습니다.'}</p>`);
-    setStatus('#vidStatus', vidRun.msg, vidRun.kind);
-    return;
-  }
-  const list = (items, f) => (items?.length ? `<ul>${items.map(f).join('')}</ul>` : '<p class="muted">-</p>');
-  el.innerHTML = head + `
-    <p class="ai-summary">${esc(d.overview)}</p>
-    <div class="vid-meta">
-      <span><b>유형</b> ${esc(d.video_type)}</span>
-      <span><b>태도</b> ${esc(d.tone)}</span>
-      ${d.products?.length ? `<span><b>제품</b> ${d.products.map(p => esc([p.brand, p.name].filter(Boolean).join(' '))).join(', ')}</span>` : ''}
-    </div>
-    <h4>구간별 내용</h4>
-    <div class="tablewrap"><table class="data vid-seg"><thead><tr><th>구간</th><th>제목</th><th>내용</th></tr></thead>
-      <tbody>${(d.segments || []).map(s => `<tr><td class="nowrap">${timeLink(s.start)} – ${esc(s.end)}</td><td><b>${esc(s.title)}</b></td><td class="text">${esc(s.summary)}</td></tr>`).join('')}</tbody></table></div>
-    <div class="two-col ai-sw">
-      <div><h4>리뷰어가 말한 장점</h4>${list(d.reviewer_pros, x => `<li>${timeLink(x.time)} ${esc(x.point)}</li>`)}</div>
-      <div><h4>리뷰어가 말한 단점</h4>${list(d.reviewer_cons, x => `<li>${timeLink(x.time)} ${esc(x.point)}</li>`)}</div>
-    </div>
-    <div class="two-col ai-sw">
-      <div><h4>핵심 발언</h4>${list(d.key_quotes, x => `<li>${timeLink(x.time)} “${esc(x.quote)}”</li>`)}</div>
-      <div><h4>화면 속 글자</h4>${list(d.on_screen_text, x => `<li>${timeLink(x.time)} ${esc(x.text)}</li>`)}</div>
-    </div>
-    <div class="ai-ad">
-      <h4>영상 속 협찬 표기 <span class="sent s-${d.sponsorship?.disclosed ? 'mix' : 'neu'}">${d.sponsorship?.disclosed ? '있음' : '찾지 못함'}</span></h4>
-      ${list(d.sponsorship?.evidence, x => `<li>${timeLink(x.time)} [${esc(x.kind)}] ${esc(x.text)}</li>`)}
-    </div>
-    <p class="muted ai-foot">분석 모델: ${esc(r.model)} · 시각을 누르면 그 장면부터 재생됩니다. AI가 놓치거나 잘못 볼 수 있으니 중요한 내용은 영상에서 확인해 주세요.</p>`;
-  setStatus('#vidStatus', vidRun.msg, vidRun.kind);
-}
-
-/* ---------------- 종합 분석 (Claude, 서버 경유) ---------------- */
-
-async function runOverall() {
-  const { video, ai, videoAi } = commentData;
-  if (!video || allRun.active || !ai?.summary || vidRun.active) return;
-  const model = aiModel();
-  const mine = commentData;
-  const ctrl = new AbortController();
-  Object.assign(allRun, { active: true, ctrl });
-  runSetStatus(allRun, '#allStatus', videoAi ? 'Claude가 영상 분석과 댓글 반응을 합쳐 정리하는 중…' : 'Claude가 댓글 반응과 영상 설명으로 리포트를 정리하는 중… (영상 분석 없음)', 'busy');
-  renderOverallBox();
-  try {
-    const r = await api('claude', {
-      task: 'overall',
-      model: model.id,
-      input: {
-        context: aiContext(),
-        description: video.description,
-        video: videoAi?.data || null,
-        comments: { ...commentDigest(aiAggregate(commentData.comments)), AI_요약: ai.summary },
-      },
-    }, { signal: ctrl.signal });
-    if (commentData !== mine) return;
-    commentData.overall = { data: r.data, model: model.id, withVideo: !!videoAi };
-    runSetStatus(allRun, '#allStatus', '종합 분석 완료', 'ok');
-  } catch (e) {
-    console.error(e);
-    if (commentData !== mine) return;
-    runSetStatus(allRun, '#allStatus', e.name === 'AbortError' ? '중지했습니다.' : e.message, e.name === 'AbortError' ? 'stopped' : 'error');
-  } finally {
-    if (allRun.ctrl === ctrl) Object.assign(allRun, { active: false, ctrl: null });
-    if (commentData === mine) renderOverallBox();
-  }
-}
-
-function renderOverallBox() {
-  const el = $('#rResult .call');
-  if (!el) return;
-  const { ai, videoAi, overall } = commentData;
-  const ready = !!ai?.summary && !vidRun.active;
-  const note = !ai?.summary ? '댓글 AI 분석이 끝나면 만들 수 있습니다.'
-    : vidRun.active ? '영상 분석이 끝나기를 기다리는 중입니다.'
-    : videoAi ? '영상이 전달한 내용과 시청자 반응을 비교해 마케팅 관점으로 정리합니다.'
-    : '영상 분석 없이 댓글 반응과 영상 제목·설명만으로 정리합니다. 영상 분석을 하면 리뷰어 평가와 시청자 반응을 비교할 수 있습니다.';
-  const btn = allRun.active
-    ? '<button type="button" class="ghost small" data-ai="all-stop">중지</button>'
-    : `<button type="button" class="${overall ? 'ghost' : 'primary'} small" data-ai="all-run" ${ready ? '' : 'disabled'}>${overall ? '다시 만들기' : '종합 분석하기'}</button>`;
-  const head = `
-    <div class="ai-head">
-      <div><h4>종합 분석 <span class="muted">Claude</span></h4>
-        <p class="muted">${note}</p></div>
-      <div class="ai-controls">${btn}</div>
-    </div>
-    <div id="allStatus" class="status-line"></div>
-    ${overall?.stale && !allRun.active ? '<p class="ai-stale">리포트를 만든 뒤 영상·댓글 분석 결과가 바뀌었습니다. “다시 만들기”를 누르면 반영됩니다.</p>' : ''}`;
-  renderSteps();
-  const d = overall?.data;
-  if (!d) {
-    const busy = aiRun.active || vidRun.active || allRun.active;
-    el.innerHTML = head + (busy ? `<p class="muted ai-empty">영상·댓글 분석이 끝나면 종합 리포트가 여기에 만들어집니다. 진행 상황은 위 단계 표시에서 볼 수 있습니다.</p>` : `<p class="muted ai-empty">아직 종합 리포트가 없습니다. 위 “분석 시작”을 누르면 영상·댓글 분석부터 종합 리포트까지 자동으로 진행됩니다.</p>`);
-    setStatus('#allStatus', allRun.msg, allRun.kind);
-    return;
-  }
-  const matchCls = { 일치: 'pos', '부분 일치': 'mix', 불일치: 'neg' };
-  const adLevelCls = { 낮음: 'neu', 보통: 'mix', 높음: 'neg' };
-  const ul = items => (items?.length ? `<ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted">-</p>');
-  el.innerHTML = head + `
-    <p class="all-headline">${esc(d.headline)}</p>
-    <p class="ai-summary">${esc(d.summary)}</p>
-    ${d.alignment?.length ? `
-    <h4>리뷰어 평가 vs 시청자 반응</h4>
-    <div class="tablewrap"><table class="data"><thead><tr><th>주제</th><th>리뷰어</th><th>시청자</th><th>비교</th></tr></thead>
-      <tbody>${d.alignment.map(a => `<tr><td><b>${esc(a.topic)}</b></td><td class="text">${esc(a.reviewer)}</td><td class="text">${esc(a.audience)}</td><td>${`<span class="sent s-${matchCls[a.match] || 'neu'}">${esc(a.match)}</span>`}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    <h4>시사점</h4>
-    ${d.insights?.length ? `<ol class="ins-grid">${d.insights.map((x, i) => {
-      const it = typeof x === 'string' ? { title: x } : x;
-      return `<li class="ins-card"><span class="ins-no">${String(i + 1).padStart(2, '0')}</span><b class="ins-title">${esc(it.title)}</b>${it.detail ? `<p>${esc(it.detail)}</p>` : ''}${it.basis ? `<p class="ins-basis"><span>근거</span>${esc(it.basis)}</p>` : ''}</li>`;
-    }).join('')}</ol>` : '<p class="muted">-</p>'}
-    <h4>주의할 점</h4>
-    ${d.risks?.length ? `<ul class="risk-list">${d.risks.map(x => {
-      const it = typeof x === 'string' ? { title: x } : x;
-      const lv = ['높음', '보통', '낮음'].includes(it.level) ? it.level : '';
-      return `<li class="risk-card${lv ? ` risk-${{ 높음: 'hi', 보통: 'mid', 낮음: 'lo' }[lv]}` : ''}">${lv ? `<span class="risk-lv">영향 ${esc(lv)}</span>` : ''}<div><b>${esc(it.title)}</b>${it.detail ? `<p>${esc(it.detail)}</p>` : ''}</div></li>`;
-    }).join('')}</ul>` : '<p class="muted">특별히 주의할 점은 찾지 못했습니다.</p>'}
-    <div class="ai-ad"><h4>광고·협찬 가능성 <span class="sent s-${adLevelCls[d.ad?.level] || 'neu'}">${esc(d.ad?.level)}</span></h4>${ul(d.ad?.reasons)}</div>
-    <p class="muted ai-foot">분석 모델: ${esc(modelLabel(overall.model))} · ${overall.withVideo ? '영상 분석(Gemini)과 댓글 분석(Claude)' : '댓글 분석(Claude)과 영상 제목·설명'} 결과를 바탕으로 한 AI의 해석입니다.</p>`;
-  setStatus('#allStatus', allRun.msg, allRun.kind);
-}
-
 const sentTag = s => `<span class="sent s-${SENT_CLS[s]}">${esc(s)}</span>`;
 
 function renderAiBox() {
-  const el = $('#rResult .cai');
+  const el = $('#cResult .cai');
   if (!el) return;
   const { comments, ai } = commentData;
   const model = aiModel();
@@ -2611,17 +2166,18 @@ function renderAiBox() {
   const head = `
     <div class="ai-head">
       <div><h4>댓글 AI 분석 <span class="muted">Claude</span></h4>
-        <p class="muted">AI(${esc(model.label.split(' · ')[0])})가 댓글을 하나씩 읽고 긍정·부정, 평가한 속성, 긍정어·부정어, 광고 언급을 판단합니다. 결과를 누르면 해당 댓글만 “댓글 원문” 탭에 보여줍니다. 모델은 위 입력 칸에서 바꿀 수 있습니다.</p></div>
+        <p class="muted">AI가 댓글을 하나씩 읽고 긍정·부정, 평가한 속성, 긍정어·부정어, 광고 언급을 판단합니다. 결과를 누르면 해당 댓글만 아래 표에 보여줍니다.</p></div>
       <div class="ai-controls">
+        <label class="ai-model"><span class="muted">모델</span>
+          <select data-ai="model" ${aiRun.active ? 'disabled' : ''}>${AI_MODELS.map(m => `<option value="${m.id}" ${m.id === model.id ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select></label>
         ${complete || aiRun.active ? '' : `<span class="muted ai-est">${left.length && done ? `남은 ${fmt.num(left.length)}개 ` : `댓글 ${fmt.num(comments.length)}개 `}예상 비용 ${fmtKrw(est)}</span>`}
         ${btn}
       </div>
     </div>
     <div id="aiStatus" class="status-line"></div>`;
 
-  renderSteps();
   if (!done) {
-    el.innerHTML = head + `<p class="muted ai-empty">${aiRun.active ? 'AI가 댓글을 읽는 중입니다. 묶음마다 결과가 채워집니다.' : '아직 댓글 AI 분석을 하지 않았습니다. 위 “분석 시작”이나 이 칸의 버튼으로 시작할 수 있습니다.'}</p>`;
+    el.innerHTML = head;
     setStatus('#aiStatus', aiRun.msg, aiRun.kind);
     return;
   }
@@ -2672,7 +2228,7 @@ function renderAiBox() {
     </div>` : ''}
     <p class="muted ai-foot">분석 모델: ${[...(ai?.models || [])].map(id => esc(modelLabel(id))).join(', ')} · 사용 토큰 입력 ${fmt.num(ai?.usage.in)} · 출력 ${fmt.num(ai?.usage.out)} · 비용 ${fmtKrw(ai?.usage.krw || 0)}(추정)</p>`;
   setStatus('#aiStatus', aiRun.msg, aiRun.kind);
-  syncFilterChips($('#rResult'));
+  syncFilterChips($('#cResult'));
 }
 
 function syncFilterChips(root) {
@@ -2686,41 +2242,9 @@ function syncFilterChips(root) {
 
 // AI 결과를 엑셀 시트로
 function aiSheets() {
-  const { comments, ai, videoAi, overall } = commentData;
+  const { comments, ai } = commentData;
   const sheets = [];
   const kv = (name, rows) => sheets.push({ name, rows: [['항목', '내용'], ...rows], widths: [22, 100], header: true });
-
-  if (overall?.data) {
-    const d = overall.data;
-    kv('종합 분석', [
-      ['분석 모델', overall.model],
-      ['핵심 결론', d.headline],
-      ['종합 요약', d.summary],
-      ...(d.alignment || []).map(a => [`비교: ${a.topic}`, `[${a.match}] 리뷰어: ${a.reviewer} / 시청자: ${a.audience}`]),
-      ...(d.insights || []).map((x, i) => [`시사점 ${i + 1}`, typeof x === 'string' ? x : [x.title, x.detail, x.basis && `근거: ${x.basis}`].filter(Boolean).join(' — ')]),
-      ...(d.risks || []).map((x, i) => [`주의할 점 ${i + 1}`, typeof x === 'string' ? x : `${x.level ? `[영향 ${x.level}] ` : ''}${[x.title, x.detail].filter(Boolean).join(' — ')}`]),
-      ['광고·협찬 가능성', d.ad?.level || ''],
-      ...(d.ad?.reasons || []).map((x, i) => [`광고 판단 근거 ${i + 1}`, x]),
-    ]);
-  }
-
-  if (videoAi?.data) {
-    const d = videoAi.data;
-    kv('영상 분석', [
-      ['분석 모델', videoAi.model],
-      ['영상 요약', d.overview],
-      ['영상 유형', d.video_type],
-      ['태도', d.tone],
-      ['제품', (d.products || []).map(p => [p.brand, p.name].filter(Boolean).join(' ')).join(', ')],
-      ...(d.segments || []).map(s => [`구간 ${s.start}–${s.end}`, `${s.title}: ${s.summary}`]),
-      ...(d.reviewer_pros || []).map(x => [`리뷰어 장점 (${x.time})`, x.point]),
-      ...(d.reviewer_cons || []).map(x => [`리뷰어 단점 (${x.time})`, x.point]),
-      ...(d.key_quotes || []).map(x => [`핵심 발언 (${x.time})`, x.quote]),
-      ...(d.on_screen_text || []).map(x => [`화면 속 글자 (${x.time})`, x.text]),
-      ['협찬 표기', d.sponsorship?.disclosed ? '있음' : '찾지 못함'],
-      ...(d.sponsorship?.evidence || []).map(x => [`협찬 근거 (${x.time})`, `[${x.kind}] ${x.text}`]),
-    ]);
-  }
 
   if (comments.some(c => c.ai)) {
     const agg = aiAggregate(comments);
@@ -3072,7 +2596,7 @@ async function loadWeather() {
  * 다시 실행은 하지 않는다 (할당량이 쓰이므로 직접 누르게 한다).
  */
 const RECENT_MAX = 8;
-const TAB_NAMES = { channels: '채널 비교·분석', videos: '영상 비교·분석', search: '키워드 검색', comments: '댓글 분석', report: 'AI 영상 리포트', thumbs: '썸네일' };
+const TAB_NAMES = { channels: '채널 비교·분석', videos: '영상 비교·분석', search: '키워드 검색', comments: '댓글 분석', thumbs: '썸네일' };
 
 function loadRecent() {
   try { return JSON.parse(store('yt_recent') || '[]'); } catch { return []; }
@@ -3182,7 +2706,6 @@ const PANEL_RESULTS = {
   videos: ['#vResult'],
   search: ['#sResult'],
   comments: ['#cResult'],
-  report: ['#rResult'],
   thumbs: ['#tResult'],
 };
 
@@ -3206,13 +2729,11 @@ function resetPanel(name) {
   }
   if (name === 'videos') videoResults = [];
   if (name === 'search') { searchSession = null; searchResults = []; updateSearchCost(); }
-  if (name === 'comments') basicData = { video: null, comments: [] };
-  if (name === 'report') { aiStop(); commentData = { video: null, comments: [] }; $('#rModel').value = AI_MODELS.find(m => m.id === store('claude_model'))?.id || AI_MODELS[0].id; }
+  if (name === 'comments') { aiStop(); commentData = { video: null, comments: [] }; }
   if (name === 'thumbs') thumbResults = [];
 }
 
 function switchTab(name) {
-  if (name === 'report' && !canUseAi()) { toast('AI 영상 리포트는 관리자가 허용한 계정만 쓸 수 있습니다.'); name = 'home'; }
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
   if (name === 'home') renderRecent();
@@ -3238,20 +2759,13 @@ function init() {
   $('#vRun').onclick = () => run($('#vRun'), '#vStatus', runVideos);
   $('#trRun').onclick = () => run($('#trRun'), '#trStatus', runTrending);
   $('#sRun').onclick = () => run($('#sRun'), '#sStatus', runSearch);
-  $('#rModel').innerHTML = AI_MODELS.map(m => `<option value="${m.id}">${esc(m.label)}</option>`).join('');
-  $('#rModel').value = aiModel().id;
-  $('#rModel').onchange = () => { store('claude_model', $('#rModel').value); renderAiBox(); };
-  $('#rRun').onclick = () => run($('#rRun'), '#rStatus', runReport);
-  $('#rCollect').onclick = () => run($('#rCollect'), '#rStatus', runComments);
+  $('#cRun').onclick = () => run($('#cRun'), '#cStatus', runComments);
   $('#tRun').onclick = () => run($('#tRun'), '#tStatus', runThumbs);
   ['#sQuery', '#sExTitle', '#sExDesc', '#sExTags', '#sExChannel'].forEach(s => {
     $(s).onkeydown = e => { if (e.key === 'Enter') $('#sRun').click(); };
   });
-  $('#rVideo').onkeydown = e => { if (e.key === 'Enter') $('#rRun').click(); };
-  $('#cRun').onclick = () => run($('#cRun'), '#cStatus', runBasicComments);
   $('#cVideo').onkeydown = e => { if (e.key === 'Enter') $('#cRun').click(); };
-  $('#cKeywords').addEventListener('input', () => basicData.video && renderBasicComments());
-  $('#rKeywords').oninput = () => renderComments();
+  $('#cKeywords').oninput = () => renderComments();
   ['#sType', '#sCount', '#sPeriod'].forEach(s => { $(s).onchange = updateSearchCost; });
   $('#sCountCustom').oninput = updateSearchCost;
   // 결과 화면에 나중에 그려지는 ⓘ 버튼도 동작하도록 문서 전체에서 받는다
@@ -3272,7 +2786,6 @@ function init() {
     videos: initPicker($('#tab-videos .picker'), { type: 'video', target: '#vInput', toUrl: id => `https://www.youtube.com/watch?v=${id}` }),
     thumbs: initPicker($('#tab-thumbs .picker'), { type: 'video', target: '#tInput', toUrl: id => `https://www.youtube.com/watch?v=${id}` }),
     comments: initPicker($('#tab-comments .picker'), { type: 'video', target: '#cVideo', toUrl: id => `https://www.youtube.com/watch?v=${id}`, single: true }),
-    report: initPicker($('#tab-report .picker'), { type: 'video', target: '#rVideo', toUrl: id => `https://www.youtube.com/watch?v=${id}`, single: true }),
   };
   window.addEventListener('panelreset', e => pickers[e.detail]?.reset());
   // 탭을 오가도 결과는 남겨 두고, 지우고 싶을 때만 "새로 시작"으로 그 탭을 처음 상태로 돌린다

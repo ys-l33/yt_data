@@ -1,8 +1,8 @@
-// 댓글 분류·요약과 종합 분석을 사이트 주인의 Claude API 키로 처리한다 (키는 서버 환경 변수에만 있다)
+// 댓글 분류·요약을 사이트 주인의 Claude API 키로 처리한다 (키는 서버 환경 변수에만 있다)
 import Anthropic from '@anthropic-ai/sdk';
 import { handle, json, readJson, env, HttpError } from './_lib/http.js';
 import { requireUser } from './_lib/auth.js';
-import { BATCH_SYSTEM, BATCH_SCHEMA, SUMMARY_SYSTEM, SUMMARY_SCHEMA, OVERALL_SYSTEM, OVERALL_SCHEMA } from './_lib/prompts.js';
+import { BATCH_SYSTEM, BATCH_SCHEMA, SUMMARY_SYSTEM, SUMMARY_SCHEMA } from './_lib/prompts.js';
 
 // fallback: 정책상 거절될 때 서버가 다른 모델로 이어서 답하게 하는 기능 (Haiku는 지원하지 않음)
 const MODELS = {
@@ -50,24 +50,6 @@ ${str(input.description, 6000) || '(없음)'}
 
 분석 결과:
 ${str(JSON.stringify(input.stats ?? {}, null, 1), 200_000)}`;
-    },
-  },
-  overall: {
-    system: OVERALL_SYSTEM,
-    schema: OVERALL_SCHEMA,
-    effort: 'medium',
-    build(input) {
-      return `${contextText(input.context)}
-영상 설명:
-<description>
-${str(input.description, 6000) || '(없음)'}
-</description>
-
-(1) 영상 자체 분석 결과:
-${input.video ? str(JSON.stringify(input.video, null, 1), 200_000) : '(없음: 영상 분석을 하지 않았거나 실패했습니다. 영상 제목과 설명, 댓글만으로 판단하세요.)'}
-
-(2) 댓글 분석 결과:
-${str(JSON.stringify(input.comments ?? null, null, 1), 200_000)}`;
     },
   },
 };

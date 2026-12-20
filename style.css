@@ -703,3 +703,28 @@ table.data th.sel, table.data td.sel { width: 1%; padding: 0 2px 0 10px; cursor:
 }
 .access-line { margin: 12px 0 0; font-size: 13px; }
 .access-line .sent { margin-right: 6px; }
+
+/* ---------- 종합 분석: 시사점 카드 · 주의할 점 ---------- */
+.call > h4 { margin-top: 22px; }
+.ins-grid { list-style: none; margin: 0 0 8px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.ins-card { position: relative; padding: 14px 16px 14px 52px; border: 1px solid var(--rule); background: #fff; word-break: keep-all; }
+.ins-no { position: absolute; left: 14px; top: 13px; font-family: var(--f-cond); font-size: 20px; font-weight: 600; line-height: 1; color: var(--green); }
+.ins-title { display: block; font-size: 14.5px; line-height: 1.45; }
+.ins-card p { margin: 6px 0 0; font-size: 13px; line-height: 1.6; color: var(--ink); }
+.ins-card .ins-basis { color: var(--ink-2); font-size: 12.5px; }
+.ins-basis span { display: inline-block; margin-right: 6px; padding: 0 6px; border: 1px solid var(--rule-2); font-size: 11px; font-weight: 600; }
+.risk-list { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 8px; }
+.risk-card { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--rule); border-left: 4px solid var(--s-neu); background: #fff; word-break: keep-all; }
+.risk-card b { font-size: 14px; }
+.risk-card p { margin: 4px 0 0; font-size: 13px; line-height: 1.6; }
+.risk-lv { flex: none; padding: 1px 8px; font-size: 11px; font-weight: 700; background: var(--s-neu); white-space: nowrap; margin-top: 1px; }
+.risk-hi { border-left-color: var(--error); }
+.risk-hi .risk-lv { background: var(--error); color: #fff; }
+.risk-mid { border-left-color: var(--s-neg); }
+.risk-mid .risk-lv { background: var(--s-neg); }
+.risk-lo .risk-lv { background: var(--s-neu); }
+.call .ai-ad { margin-top: 22px; }
+@media print {
+  .ins-card, .risk-card { break-inside: avoid; }
+  .risk-card, .risk-lv, .ins-no { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

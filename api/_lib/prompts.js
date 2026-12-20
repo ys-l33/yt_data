@@ -85,18 +85,16 @@ export const OVERALL_SYSTEM = `너는 브랜드 마케팅 분석가다. 유튜�
 - summary: 4~6문장 종합 요약. 영상이 전달한 메시지와 시청자 반응을 함께 다룬다. 수치는 입력에 있는 값만 쓴다.
 - alignment: 주요 주제(제품 속성 등) 3~8개에 대해 리뷰어의 평가(reviewer)와 시청자 반응(audience)을 비교하고, match를 일치·부분 일치·불일치 중 하나로 정한다.
 - 영상 자체 분석 결과가 없을 수 있다(분석하지 않았거나 실패함). 그때는 영상 제목과 설명에 드러난 내용만 리뷰어 쪽 근거로 쓰고, 근거가 없는 주제는 alignment에 넣지 않는다(빈 배열도 된다). 영상 내용을 추측해서 쓰지 않는다.
-- insights: 브랜드가 알아야 할 시사점 3~6개.
-- risks: 부정 여론, 오해, 신뢰 문제 등 주의할 점 0~5개.
+- insights: 브랜드가 알아야 할 시사점 3~5개. 각각 title(핵심을 담은 짧은 제목, 25자 이내), detail(무엇을 뜻하는지 1~2문장), basis(근거가 된 수치·발언·댓글을 한 문장으로. 입력에 있는 것만)로 쓴다. 중요한 것부터 쓴다.
+- risks: 부정 여론, 오해, 신뢰 문제 등 주의할 점 0~4개. 각각 title(짧은 제목, 25자 이내), detail(1~2문장), level(영향의 크기: 높음·보통·낮음)로 쓴다. 영향이 큰 것부터 쓴다.
 - ad: 영상 속 협찬 표기(음성·화면), 영상 설명의 표기와 링크, 댓글의 광고 언급, 리뷰 태도를 근거로 광고·협찬 가능성을 낮음·보통·높음으로 정하고 근거를 1~4개 쓴다. 근거가 없으면 지어내지 않는다.
-- recommendations: 다음 캠페인이나 콘텐츠에 대한 실행 제안 2~5개.
 ${NO_INJECTION}`;
 
 export const OVERALL_SCHEMA = obj({
   headline: { type: 'string' },
   summary: { type: 'string' },
   alignment: { type: 'array', items: obj({ topic: { type: 'string' }, reviewer: { type: 'string' }, audience: { type: 'string' }, match: { type: 'string', enum: ['일치', '부분 일치', '불일치'] } }) },
-  insights: strArr,
-  risks: strArr,
+  insights: { type: 'array', items: obj({ title: { type: 'string' }, detail: { type: 'string' }, basis: { type: 'string' } }) },
+  risks: { type: 'array', items: obj({ title: { type: 'string' }, detail: { type: 'string' }, level: { type: 'string', enum: ['높음', '보통', '낮음'] } }) },
   ad: adSchema,
-  recommendations: strArr,
 });

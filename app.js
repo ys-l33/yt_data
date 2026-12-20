@@ -2524,8 +2524,8 @@ async function runOverall() {
       },
     }, { signal: ctrl.signal });
     if (commentData !== mine) return;
-    commentData.overall = { data: r.data, model: model.id, krw: usageKrw(r.usage, model), withVideo: !!videoAi };
-    runSetStatus(allRun, '#allStatus', `종합 분석 완료 · 비용 ${fmtKrw(commentData.overall.krw)} (토큰 기준 추정)`, 'ok');
+    commentData.overall = { data: r.data, model: model.id, withVideo: !!videoAi };
+    runSetStatus(allRun, '#allStatus', '종합 분석 완료', 'ok');
   } catch (e) {
     console.error(e);
     if (commentData !== mine) return;
@@ -2574,14 +2574,18 @@ function renderOverallBox() {
     <h4>리뷰어 평가 vs 시청자 반응</h4>
     <div class="tablewrap"><table class="data"><thead><tr><th>주제</th><th>리뷰어</th><th>시청자</th><th>비교</th></tr></thead>
       <tbody>${d.alignment.map(a => `<tr><td><b>${esc(a.topic)}</b></td><td class="text">${esc(a.reviewer)}</td><td class="text">${esc(a.audience)}</td><td>${`<span class="sent s-${matchCls[a.match] || 'neu'}">${esc(a.match)}</span>`}</td></tr>`).join('')}</tbody></table></div>` : ''}
-    <div class="two-col ai-sw">
-      <div><h4>시사점</h4>${ul(d.insights)}</div>
-      <div><h4>주의할 점</h4>${ul(d.risks)}</div>
-    </div>
-    <div class="two-col ai-sw">
-      <div class="ai-ad"><h4>광고·협찬 가능성 <span class="sent s-${adLevelCls[d.ad?.level] || 'neu'}">${esc(d.ad?.level)}</span></h4>${ul(d.ad?.reasons)}</div>
-      <div><h4>실행 제안</h4>${ul(d.recommendations)}</div>
-    </div>
+    <h4>시사점</h4>
+    ${d.insights?.length ? `<ol class="ins-grid">${d.insights.map((x, i) => {
+      const it = typeof x === 'string' ? { title: x } : x;
+      return `<li class="ins-card"><span class="ins-no">${String(i + 1).padStart(2, '0')}</span><b class="ins-title">${esc(it.title)}</b>${it.detail ? `<p>${esc(it.detail)}</p>` : ''}${it.basis ? `<p class="ins-basis"><span>근거</span>${esc(it.basis)}</p>` : ''}</li>`;
+    }).join('')}</ol>` : '<p class="muted">-</p>'}
+    <h4>주의할 점</h4>
+    ${d.risks?.length ? `<ul class="risk-list">${d.risks.map(x => {
+      const it = typeof x === 'string' ? { title: x } : x;
+      const lv = ['높음', '보통', '낮음'].includes(it.level) ? it.level : '';
+      return `<li class="risk-card${lv ? ` risk-${{ 높음: 'hi', 보통: 'mid', 낮음: 'lo' }[lv]}` : ''}">${lv ? `<span class="risk-lv">영향 ${esc(lv)}</span>` : ''}<div><b>${esc(it.title)}</b>${it.detail ? `<p>${esc(it.detail)}</p>` : ''}</div></li>`;
+    }).join('')}</ul>` : '<p class="muted">특별히 주의할 점은 찾지 못했습니다.</p>'}
+    <div class="ai-ad"><h4>광고·협찬 가능성 <span class="sent s-${adLevelCls[d.ad?.level] || 'neu'}">${esc(d.ad?.level)}</span></h4>${ul(d.ad?.reasons)}</div>
     <p class="muted ai-foot">분석 모델: ${esc(modelLabel(overall.model))} · ${overall.withVideo ? '영상 분석(Gemini)과 댓글 분석(Claude)' : '댓글 분석(Claude)과 영상 제목·설명'} 결과를 바탕으로 한 AI의 해석입니다.</p>`;
   setStatus('#allStatus', allRun.msg, allRun.kind);
 }
@@ -2693,11 +2697,10 @@ function aiSheets() {
       ['핵심 결론', d.headline],
       ['종합 요약', d.summary],
       ...(d.alignment || []).map(a => [`비교: ${a.topic}`, `[${a.match}] 리뷰어: ${a.reviewer} / 시청자: ${a.audience}`]),
-      ...(d.insights || []).map((x, i) => [`시사점 ${i + 1}`, x]),
-      ...(d.risks || []).map((x, i) => [`주의할 점 ${i + 1}`, x]),
+      ...(d.insights || []).map((x, i) => [`시사점 ${i + 1}`, typeof x === 'string' ? x : [x.title, x.detail, x.basis && `근거: ${x.basis}`].filter(Boolean).join(' — ')]),
+      ...(d.risks || []).map((x, i) => [`주의할 점 ${i + 1}`, typeof x === 'string' ? x : `${x.level ? `[영향 ${x.level}] ` : ''}${[x.title, x.detail].filter(Boolean).join(' — ')}`]),
       ['광고·협찬 가능성', d.ad?.level || ''],
       ...(d.ad?.reasons || []).map((x, i) => [`광고 판단 근거 ${i + 1}`, x]),
-      ...(d.recommendations || []).map((x, i) => [`실행 제안 ${i + 1}`, x]),
     ]);
   }
 

@@ -9,7 +9,9 @@ import { requireUser } from './_lib/auth.js';
 import { VIDEO_SYSTEM, VIDEO_SCHEMA } from './_lib/prompts.js';
 
 const PENDING = new Set(['queued', 'in_progress']);
-const modelName = () => process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+// 이 키로 쓸 수 없는 모델(404)이면 다음 후보로 넘어간다. GEMINI_MODEL을 정해 두면 그것부터 시도한다.
+const FALLBACK_MODELS = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-flash-latest'];
+const modelCandidates = () => [...new Set([process.env.GEMINI_MODEL?.trim(), ...FALLBACK_MODELS].filter(Boolean))];
 const client = () => new GoogleGenAI({ apiKey: env('GEMINI_API_KEY'), httpOptions: { timeout: 60_000 } });
 
 function explain(e) {
@@ -17,7 +19,7 @@ function explain(e) {
   const status = e?.status;
   if (status === 400) return new HttpError(422, 'Gemini가 이 영상을 열지 못했습니다. 공개 영상인지, 연령 제한·회원 전용 영상이 아닌지 확인해 주세요.');
   if (status === 401 || status === 403) return new HttpError(500, '서버의 Gemini API 키가 올바르지 않습니다. 관리자에게 문의해 주세요.');
-  if (status === 404) return new HttpError(502, `Gemini 모델(${modelName()})을 찾지 못했습니다. 관리자에게 GEMINI_MODEL 설정을 확인해 달라고 요청해 주세요.`);
+  if (status === 404) return new HttpError(502, `Gemini가 요청한 모델이나 기능을 찾지 못했습니다(404). 시도한 모델: ${modelCandidates().join(', ')}. 관리자에게 GEMINI_MODEL 설정을 확인해 달라고 요청해 주세요. (Gemini 응답: ${String(e?.message || '').slice(0, 300)})`);
   if (status === 429) return new HttpError(429, 'Gemini 사용량 제한에 걸렸습니다. 1분쯤 뒤에 다시 시도해 주세요. 계속 반복되면 Google AI Studio에서 결제(유료 등급)를 연결해야 할 수 있습니다.');
   if (status >= 500) return new HttpError(502, `Gemini 서버가 일시적으로 응답하지 않습니다 (${status}). 잠시 후 다시 시도해 주세요.`);
   return new HttpError(502, `Gemini 오류${status ? ` (${status})` : ''}: ${e?.message || '알 수 없는 오류'}`);
@@ -25,9 +27,22 @@ function explain(e) {
 
 async function start(ai, { videoId, title }) {
   if (!/^[\w-]{11}$/.test(String(videoId || ''))) throw new HttpError(400, '영상 ID가 올바르지 않습니다.');
-  try {
-    return await ai.interactions.create({
-      model: modelName(),
+  let lastError;
+  for (const model of modelCandidates()) {
+    try {
+      return await createWith(ai, model, videoId, title);
+    } catch (e) {
+      lastError = e;
+      if (e?.status !== 404) break;
+      console.warn(`Gemini 모델 ${model}을(를) 쓸 수 없어 다음 후보로 넘어갑니다: ${e?.message}`);
+    }
+  }
+  throw explain(lastError);
+}
+
+function createWith(ai, model, videoId, title) {
+  return ai.interactions.create({
+      model,
       system_instruction: VIDEO_SYSTEM,
       input: [
         { type: 'text', text: `영상 제목: ${String(title || '').slice(0, 300)}\n이 영상을 분석해 주세요.` },
@@ -38,9 +53,6 @@ async function start(ai, { videoId, title }) {
       background: true,
       store: true, // 백그라운드 실행은 결과를 저장해 두었다가 꺼내 가는 방식이다. 결과를 읽은 뒤 지운다.
     });
-  } catch (e) {
-    throw explain(e);
-  }
 }
 
 async function result(ai, it) {
@@ -57,7 +69,7 @@ async function result(ai, it) {
     throw new HttpError(502, 'Gemini 응답을 읽지 못했습니다. 다시 시도해 주세요.');
   }
   const u = it.usage || {};
-  return json(200, { data, model: it.model || modelName(), usage: { in: u.total_input_tokens || 0, out: u.total_output_tokens || 0 } });
+  return json(200, { data, model: it.model || modelCandidates()[0], usage: { in: u.total_input_tokens || 0, out: u.total_output_tokens || 0 } });
 }
 
 export const POST = handle(async request => {

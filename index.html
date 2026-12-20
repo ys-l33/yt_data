@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,300;0,500;1,300&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..600,0..100,0..1;1,9..144,300..600,0..100,0..1&family=Gowun+Batang:wght@400;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=20261220-01">
+  <link rel="stylesheet" href="style.css?v=20261220-03">
 </head>
 <body>
   <div class="ambient" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -47,9 +47,10 @@
     <button role="tab" data-tab="channels"><span class="no">01</span>채널 비교·분석</button>
     <button role="tab" data-tab="videos"><span class="no">02</span>영상 비교·분석</button>
     <button role="tab" data-tab="search"><span class="no">03</span>키워드 검색</button>
-    <button role="tab" data-tab="comments"><span class="no">04</span>영상 리포트</button>
-    <button role="tab" data-tab="thumbs"><span class="no">05</span>썸네일 다운로드</button>
-    <button role="tab" data-tab="settings"><span class="no">06</span>API 키 설정</button>
+    <button role="tab" data-tab="comments"><span class="no">04</span>댓글 분석</button>
+    <button role="tab" data-tab="report" hidden><span class="no">05</span>AI 영상 리포트</button>
+    <button role="tab" data-tab="thumbs"><span class="no">06</span>썸네일 다운로드</button>
+    <button role="tab" data-tab="settings"><span class="no">07</span>API 키 설정</button>
   </nav>
 
   <main>
@@ -61,8 +62,9 @@
         <button type="button" class="feature" data-go="channels"><span class="no">01</span><strong>채널 비교·분석</strong><span class="desc">여러 채널의 구독자, 평균·중앙값 조회수, 참여율 등을 한 표로 비교합니다.</span><span class="go">바로 가기 →</span></button>
         <button type="button" class="feature" data-go="videos"><span class="no">02</span><strong>영상 비교·분석</strong><span class="desc">여러 영상의 조회수, 좋아요, 댓글, 참여율을 한 표로 모으고 합계를 냅니다.</span><span class="go">바로 가기 →</span></button>
         <button type="button" class="feature" data-go="search"><span class="no">03</span><strong>키워드 검색</strong><span class="desc">키워드로 영상·채널을 검색하고 조회수, 구독자 등 지표를 함께 보여줍니다.</span><span class="go">바로 가기 →</span></button>
-        <button type="button" class="feature" data-go="comments"><span class="no">04</span><strong>영상 리포트</strong><span class="desc">AI가 영상과 댓글 반응을 분석해 종합 리포트를 만듭니다. 관리자가 허용한 계정만 보입니다.</span><span class="go">바로 가기 →</span></button>
-        <button type="button" class="feature" data-go="thumbs"><span class="no">05</span><strong>썸네일 다운로드</strong><span class="desc">영상 썸네일을 크기별로 미리 보고 내려받습니다.</span><span class="go">바로 가기 →</span></button>
+        <button type="button" class="feature" data-go="comments"><span class="no">04</span><strong>댓글 분석</strong><span class="desc">영상 댓글을 수집해 자주 쓰인 단어와 키워드 언급 수·비율을 보여줍니다.</span><span class="go">바로 가기 →</span></button>
+        <button type="button" class="feature" data-go="report" hidden><span class="no">05</span><strong>AI 영상 리포트</strong><span class="desc">AI가 영상 자체와 댓글 반응을 분석해 종합 리포트를 만듭니다. 관리자가 허용한 계정에만 보입니다.</span><span class="go">바로 가기 →</span></button>
+        <button type="button" class="feature" data-go="thumbs"><span class="no">06</span><strong>썸네일 다운로드</strong><span class="desc">영상 썸네일을 크기별로 미리 보고 내려받습니다.</span><span class="go">바로 가기 →</span></button>
       </div>
 
       <div class="home-cols">
@@ -322,7 +324,7 @@
 
     <!-- 댓글 수집 -->
     <section id="tab-comments" class="panel">
-      <div class="panel-head"><span class="kicker">(04) — VIDEO REPORT</span><h2 class="title">영상 리포트</h2><p class="panel-desc">영상 하나를 깊게 봅니다. “분석 시작”을 누르면 댓글을 모은 뒤 AI가 영상 자체(장면·화면 속 글자·말한 내용)와 댓글 반응을 분석하고, 둘을 합친 종합 리포트를 만듭니다. 댓글 100개당 YouTube 할당량 1이 사용됩니다.</p></div>
+      <div class="panel-head"><span class="kicker">(04) — COMMENTS</span><h2 class="title">댓글 분석</h2><p class="panel-desc">최상위 댓글을 수집합니다. 100개당 할당량 1이 사용됩니다.</p></div>
       <div class="card">
         <div class="grid">
           <label class="field wide">
@@ -348,30 +350,70 @@
             <select id="cMax"><option>100</option><option selected>500</option><option>1000</option><option>3000</option><option value="all">댓글 전체</option></select>
           </label>
           <label class="field wide">
-            <span>언급 키워드 <em>쉼표로 구분 · 브랜드나 제품 이름을 넣으면 AI 분석에도 반영됩니다</em></span>
+            <span>언급 키워드 <em>쉼표로 구분</em></span>
             <input id="cKeywords" type="text" placeholder="예: 예금 토큰">
-          </label>
-          <label class="field span2">
-            <span>댓글·종합 분석 모델 <em>Claude</em></span>
-            <select id="cModel"></select>
-          </label>
-          <label class="field check-field span2">
-            <span>영상 분석 <em>Gemini</em></span>
-            <span class="check"><input id="cWithVideo" type="checkbox" checked> 영상 자체도 분석 <em>(1~5분쯤 더 걸림)</em></span>
           </label>
         </div>
         <div class="row">
-          <button id="cCollect" class="ghost">댓글만 수집</button>
-          <button id="cRun" class="primary">분석 시작</button>
+          <button id="cRun" class="primary">수집하기</button>
         </div>
       </div>
       <div id="cStatus" class="status-line"></div>
       <div id="cResult"></div>
     </section>
 
+    <!-- AI 영상 리포트 (허용 계정만) -->
+    <section id="tab-report" class="panel">
+      <div class="panel-head"><span class="kicker">(05) — AI VIDEO REPORT</span><h2 class="title">AI 영상 리포트</h2><p class="panel-desc">영상 하나를 깊게 봅니다. “분석 시작”을 누르면 댓글을 모은 뒤 AI가 영상 자체(장면·화면 속 글자·말한 내용)와 댓글 반응을 분석하고, 둘을 합친 종합 리포트를 만듭니다. 댓글 100개당 YouTube 할당량 1이 사용됩니다.</p></div>
+      <div class="card">
+        <div class="grid">
+          <label class="field wide">
+            <span>영상 URL 또는 ID</span>
+            <input id="rVideo" type="text" placeholder="https://www.youtube.com/watch?v=xxxxxxxxxxx">
+          </label>
+          <div class="picker wide" data-kind="video">
+            <div class="picker-row">
+              <span class="picker-label">검색해서 선택</span>
+              <input type="text" class="picker-q" placeholder="예: 한국은행 디지털화폐" aria-label="YouTube에서 영상 검색">
+              <button type="button" class="ghost small picker-go">검색</button>
+              <span class="muted picker-cost">검색 1회 약 100 유닛</span>
+            </div>
+            <div class="picker-status muted"></div>
+            <ul class="picker-list"></ul>
+          </div>
+          <label class="field">
+            <span>정렬</span>
+            <select id="rOrder"><option value="relevance">인기순</option><option value="time">최신순</option></select>
+          </label>
+          <label class="field">
+            <span>수집 댓글수</span>
+            <select id="rMax"><option>100</option><option selected>500</option><option>1000</option><option>3000</option><option value="all">댓글 전체</option></select>
+          </label>
+          <label class="field wide">
+            <span>언급 키워드 <em>쉼표로 구분 · 브랜드나 제품 이름을 넣으면 AI 분석에도 반영됩니다</em></span>
+            <input id="rKeywords" type="text" placeholder="예: 예금 토큰">
+          </label>
+          <label class="field span2">
+            <span>댓글·종합 분석 모델 <em>Claude</em></span>
+            <select id="rModel"></select>
+          </label>
+          <label class="field check-field span2">
+            <span>영상 분석 <em>Gemini</em></span>
+            <span class="check"><input id="rWithVideo" type="checkbox" checked> 영상 자체도 분석 <em>(1~5분쯤 더 걸림)</em></span>
+          </label>
+        </div>
+        <div class="row">
+          <button id="rCollect" class="ghost">댓글만 수집</button>
+          <button id="rRun" class="primary">분석 시작</button>
+        </div>
+      </div>
+      <div id="rStatus" class="status-line"></div>
+      <div id="rResult"></div>
+    </section>
+
     <!-- 썸네일 다운로드 -->
     <section id="tab-thumbs" class="panel">
-      <div class="panel-head"><span class="kicker">(05) — THUMBNAILS</span><h2 class="title">썸네일 다운로드</h2><p class="panel-desc">영상마다 실제로 있는 크기만 보여줍니다. 영상 50개당 할당량 1이 사용됩니다.</p></div>
+      <div class="panel-head"><span class="kicker">(06) — THUMBNAILS</span><h2 class="title">썸네일 다운로드</h2><p class="panel-desc">영상마다 실제로 있는 크기만 보여줍니다. 영상 50개당 할당량 1이 사용됩니다.</p></div>
       <div class="card">
         <label class="field">
           <span>영상 목록 <em>한 줄에 하나씩 · 영상 URL, 쇼츠 URL, youtu.be 링크, 영상 ID</em></span>
@@ -397,7 +439,7 @@
 
     <!-- 설정 -->
     <section id="tab-settings" class="panel">
-      <div class="panel-head"><span class="kicker">(06) — SETTINGS</span><h2 class="title">API 키 설정</h2><p class="panel-desc">본인의 YouTube Data API 키를 연결·관리하고, 발급 방법과 할당량 기준을 확인합니다.</p></div>
+      <div class="panel-head"><span class="kicker">(07) — SETTINGS</span><h2 class="title">API 키 설정</h2><p class="panel-desc">본인의 YouTube Data API 키를 연결·관리하고, 발급 방법과 할당량 기준을 확인합니다.</p></div>
       <div class="card">
         <h2>YouTube Data API 키</h2>
         <div class="row keyrow">
@@ -480,6 +522,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261220-02"></script>
+  <script src="app.js?v=20261220-03"></script>
 </body>
 </html>

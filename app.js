@@ -1594,6 +1594,83 @@ function topWords(texts, limit = 40) {
 }
 
 async function runComments() {
+  const id = parseVideoId($('#rVideo').value);
+  if (!id) return toast('영상 URL이나 ID를 입력해 주세요.');
+  const all = $('#rMax').value === 'all';
+  const max = all ? Infinity : +$('#rMax').value, order = $('#rOrder').value;
+
+  setStatus('#rStatus', '영상 정보 확인 중…', 'busy');
+  const [video] = await fetchVideos([id]);
+  if (!video) throw new Error('영상을 찾을 수 없습니다.');
+  // 댓글 100개당 1 유닛이라 댓글이 아주 많은 영상은 전체 수집 전에 확인을 받는다 (댓글 수에는 답글도 포함돼 실제보다 크게 잡힌다)
+  const estimate = Math.ceil((video.comments || 0) / 100);
+  if (all && estimate > 200 && !confirm(`이 영상은 댓글이 약 ${fmt.num(video.comments)}개라 전체 수집에 할당량이 최대 ${fmt.num(estimate)} 유닛 정도 쓰일 수 있습니다. 계속할까요?`)) {
+    setStatus('#rStatus', '댓글 수집을 취소했습니다.', '');
+    return false;
+  }
+
+  const comments = [];
+  let pageToken, quotaHit = false;
+  try {
+    do {
+      setStatus('#rStatus', `댓글 수집 중… ${comments.length.toLocaleString()}개`, 'busy');
+      const d = await yt('commentThreads', { part: 'snippet', videoId: id, maxResults: 100, order, textFormat: 'plainText', pageToken });
+      for (const it of d.items) {
+        const s = it.snippet.topLevelComment.snippet;
+        comments.push({
+          id: it.id,
+          author: s.authorDisplayName,
+          authorUrl: s.authorChannelUrl,
+          text: s.textOriginal ?? s.textDisplay ?? '',
+          likes: s.likeCount || 0,
+          replies: it.snippet.totalReplyCount || 0,
+          publishedAt: new Date(s.publishedAt),
+          edited: s.updatedAt !== s.publishedAt,
+        });
+      }
+      pageToken = d.nextPageToken;
+    } while (pageToken && comments.length < max);
+  } catch (e) {
+    if (!isQuotaError(e) || !comments.length) throw e;
+    quotaHit = true;
+  }
+
+  aiStop();
+  commentData = { video, comments: comments.slice(0, max), filter: null, order, tab: 'raw' };
+  renderComments();
+  if (quotaHit) quotaNotice('#rStatus', `댓글 ${fmt.num(comments.length)}개까지만 수집했습니다.`);
+  addRecent('report', video.title);
+  return !quotaHit || comments.length > 0;
+}
+
+// “분석 시작”: 댓글 수집 → 영상 분석(Gemini)과 댓글 분석(Claude)을 동시에 → 종합 분석(Claude)
+async function runReport() {
+  if (!(await runComments())) return;
+  const mine = commentData;
+  mine.skipVideo = !$('#rWithVideo').checked;
+  mine.tab = 'overall';
+  renderComments();
+  if ($('#rStatus').classList.contains('busy')) setStatus('#rStatus', `댓글 ${fmt.num(mine.comments.length)}개를 모았습니다. AI 분석이 끝나면 아래에 리포트가 채워집니다.`, 'busy');
+  $('#rResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  await Promise.all([mine.skipVideo ? null : runVideoAi(), runAi()]);
+  if (commentData !== mine || mine.stopped || !mine.ai?.summary) return;
+  await runOverall();
+}
+
+const filterLabel = f => ({
+  word: `“${f.value}” 포함`,
+  kw: `“${f.value}” 언급`,
+  sent: `AI 감성 “${f.value}”`,
+  asp: `속성 “${f.value}” 언급`,
+  pw: `긍정어 “${f.value}”`,
+  nw: `부정어 “${f.value}”`,
+  ad: '광고 언급',
+}[f.kind] || '');
+
+// 04 댓글 분석: AI 없이 댓글 수집·자주 쓰인 단어·키워드 언급 (누구나 사용)
+let basicData = { video: null, comments: [] };
+
+async function runBasicComments() {
   const id = parseVideoId($('#cVideo').value);
   if (!id) return toast('영상 URL이나 ID를 입력해 주세요.');
   const all = $('#cMax').value === 'all';
@@ -1606,7 +1683,7 @@ async function runComments() {
   const estimate = Math.ceil((video.comments || 0) / 100);
   if (all && estimate > 200 && !confirm(`이 영상은 댓글이 약 ${fmt.num(video.comments)}개라 전체 수집에 할당량이 최대 ${fmt.num(estimate)} 유닛 정도 쓰일 수 있습니다. 계속할까요?`)) {
     setStatus('#cStatus', '댓글 수집을 취소했습니다.', '');
-    return false;
+    return;
   }
 
   const comments = [];
@@ -1635,54 +1712,144 @@ async function runComments() {
     quotaHit = true;
   }
 
-  aiStop();
-  commentData = { video, comments: comments.slice(0, max), filter: null, order, tab: 'raw' };
-  renderComments();
+  basicData = { video, comments: comments.slice(0, max), filter: null, order };
+  renderBasicComments();
   if (quotaHit) quotaNotice('#cStatus', `댓글 ${fmt.num(comments.length)}개까지만 수집했습니다.`);
   addRecent('comments', video.title);
-  return !quotaHit || comments.length > 0;
 }
 
-// “분석 시작”: 댓글 수집 → 영상 분석(Gemini)과 댓글 분석(Claude)을 동시에 → 종합 분석(Claude)
-async function runReport() {
-  if (!(await runComments())) return;
-  const mine = commentData;
-  mine.skipVideo = !$('#cWithVideo').checked;
-  mine.tab = 'overall';
-  renderComments();
-  if ($('#cStatus').classList.contains('busy')) setStatus('#cStatus', `댓글 ${fmt.num(mine.comments.length)}개를 모았습니다. AI 분석이 끝나면 아래에 리포트가 채워집니다.`, 'busy');
-  $('#cResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
-  await Promise.all([mine.skipVideo ? null : runVideoAi(), runAi()]);
-  if (commentData !== mine || mine.stopped || !mine.ai?.summary) return;
-  await runOverall();
+function renderBasicComments() {
+  const { video, comments } = basicData;
+  if (!video) return;
+  const keywords = $('#cKeywords').value.split(',').map(s => s.trim()).filter(Boolean);
+  const lower = comments.map(c => norm(c.text));
+  const mentions = keywords.map(k => {
+    const kl = norm(k);
+    const n = lower.filter(t => t.includes(kl)).length;
+    return [k, n];
+  });
+
+  const cols = [
+    { key: 'author', label: '작성자', type: 'text', html: r => r.authorUrl ? `<a href="${esc(r.authorUrl)}" target="_blank" rel="noopener">${esc(r.author)}</a>` : esc(r.author) },
+    { key: 'text', label: '댓글', type: 'text', cls: 'text' },
+    { key: 'likes', label: '좋아요', type: 'num' },
+    { key: 'replies', label: '답글', type: 'num' },
+    { key: 'publishedAt', label: '작성일', type: 'date' },
+  ];
+  const csvCols = [
+    ...cols.slice(0, 2),
+    ...keywords.map(k => ({ key: 'kw_' + k, label: `언급:${k}`, type: 'text', csv: r => (norm(r.text).includes(norm(k)) ? 1 : 0) })),
+    ...cols.slice(2),
+    { key: 'authorUrl', label: '작성자 채널', type: 'text' },
+    { key: 'id', label: '댓글ID', type: 'text' },
+  ];
+
+  const body = block($('#cResult'), {
+    title: video.title,
+    sub: `${esc(video.channelTitle)} · 조회수 ${fmt.num(video.views)} · 전체 댓글 ${fmt.num(video.comments)}개(답글 포함) 중 ${fmt.num(comments.length)}개 수집`,
+    actions: [{
+      label: '엑셀 다운로드',
+      run: () => {
+        const f = basicData.filter, rows = f ? visible() : comments;
+        const orderName = { relevance: '인기순', time: '최신순' }[basicData.order] || '';
+        const info = [
+          ['항목', '내용'],
+          ['영상 제목', video.title],
+          ['영상 URL', video.url],
+          ['채널', video.channelTitle],
+          ['채널 URL', `https://www.youtube.com/channel/${video.channelId}`],
+          ['게시일', csvVal.date(video.publishedAt)],
+          ['길이', fmt.dur(video.duration)],
+          ['조회수', video.views ?? ''],
+          ['좋아요', video.likes ?? ''],
+          ['댓글 수(답글 포함)', video.comments ?? ''],
+          ['수집 댓글 수', comments.length],
+          ...(orderName ? [['수집 순서', orderName]] : []),
+          ...(f ? [['필터', `“${f.value}” ${f.kind === 'word' ? '포함' : '언급'} 댓글 ${rows.length}개만`]] : []),
+          ...(keywords.length ? [['언급 키워드', keywords.join(', ')]] : []),
+          ['내려받은 날짜', new Date().toLocaleString('sv-SE')],
+        ];
+        downloadXLSX(`댓글_${video.id}${f ? '_' + f.value : ''}`, [
+          { name: '영상 정보', rows: info, widths: [20, 80], header: true },
+          sheetFrom('댓글', csvCols, rows),
+        ]);
+      },
+    }],
+  });
+
+  // 단어(토큰 일치) 또는 언급 키워드(부분 일치)로 댓글 거르기. 자주 쓰인 단어의 개수와 같은 기준이다.
+  const tokenSets = comments.map(c => new Set(tokenize(c.text)));
+  const matches = (f, i) => (f.kind === 'word' ? tokenSets[i].has(f.value) : lower[i].includes(norm(f.value)));
+  const visible = () => {
+    const f = basicData.filter;
+    return f ? comments.filter((_, i) => matches(f, i)) : comments;
+  };
+  if (basicData.filter?.kind === 'kw' && !keywords.includes(basicData.filter.value)) basicData.filter = null;
+
+  const likes = comments.map(c => c.likes);
+  const words = topWords(comments.map(c => c.text));
+  body.innerHTML = statCards([
+    ['수집 댓글', fmt.num(comments.length)],
+    ['댓글 좋아요 합계', fmt.compact(sum(likes)), `평균 ${fmt.dec(mean(likes))}`],
+    ['답글 합계', fmt.num(sum(comments.map(c => c.replies)))],
+    ['답글 달린 댓글', fmt.pct(comments.length ? comments.filter(c => c.replies > 0).length / comments.length : null), '대화가 일어나는 비율'],
+    ['영상 댓글율', fmt.pct(video.commentRate), '댓글 ÷ 조회수'],
+  ]) + `
+    <div class="two-col">
+      <div><h4>자주 쓰인 단어 <span class="muted">(댓글 수 기준)</span></h4>
+        <div class="chips">${words.map(([w, n]) => `<button type="button" class="chip" data-kind="word" data-value="${esc(w)}">${esc(w)}<b>${n}</b></button>`).join('') || '<span class="muted">-</span>'}</div></div>
+      <div><h4>언급 키워드</h4>
+        ${keywords.length ? `<div class="chips">${mentions.map(([k, n]) => `<button type="button" class="chip" data-kind="kw" data-value="${esc(k)}">${esc(k)}<b>${n}개 · ${fmt.pct(comments.length ? n / comments.length : 0)}</b></button>`).join('')}</div>`
+          : '<span class="muted">위 “언급 키워드” 칸에 특정 단어를 입력하면 해당 단어가 언급된 댓글 수와 비율을 보여줍니다. 입력 후 데이터를 다시 수집할 필요는 없습니다.</span>'}</div>
+    </div>
+    <div class="cfilter"></div>
+    <div class="ctable"></div>`;
+
+  const applyFilter = () => {
+    const f = basicData.filter;
+    body.querySelectorAll('.chip[data-kind]').forEach(c => {
+      const on = !!f && c.dataset.kind === f.kind && c.dataset.value === f.value;
+      c.classList.toggle('on', on);
+      c.setAttribute('aria-pressed', on);
+    });
+    const rows = visible();
+    $('.cfilter', body).innerHTML = f
+      ? `<span><b>“${esc(f.value)}”</b> ${f.kind === 'word' ? '포함' : '언급'} 댓글 ${fmt.num(rows.length)}개 표시 중</span><button type="button" class="ghost small" data-clear>필터 해제</button>`
+      : '<span class="muted">단어를 누르면 그 단어가 들어간 댓글만 볼 수 있습니다.</span>';
+    renderTable($('.ctable', body), cols, rows);
+  };
+  body.querySelector('.two-col').onclick = e => {
+    const chip = e.target.closest('.chip[data-kind]');
+    if (!chip) return;
+    const f = basicData.filter;
+    const same = f && f.kind === chip.dataset.kind && f.value === chip.dataset.value;
+    basicData.filter = same ? null : { kind: chip.dataset.kind, value: chip.dataset.value };
+    applyFilter();
+  };
+  $('.cfilter', body).onclick = e => {
+    if (e.target.closest('[data-clear]')) { basicData.filter = null; applyFilter(); }
+  };
+  applyFilter();
 }
 
-const filterLabel = f => ({
-  word: `“${f.value}” 포함`,
-  kw: `“${f.value}” 언급`,
-  sent: `AI 감성 “${f.value}”`,
-  asp: `속성 “${f.value}” 언급`,
-  pw: `긍정어 “${f.value}”`,
-  nw: `부정어 “${f.value}”`,
-  ad: '광고 언급',
-}[f.kind] || '');
+/* ---------------- 탭: AI 영상 리포트 ---------------- */
 
 const RTABS = [['overall', '종합'], ['video', '영상'], ['reaction', '댓글 반응'], ['raw', '댓글 원문']];
 
 function setReportTab(tab) {
   commentData.tab = tab;
-  document.querySelectorAll('#cResult [role="tab"][data-rtab]').forEach(b => {
+  document.querySelectorAll('#rResult [role="tab"][data-rtab]').forEach(b => {
     const on = b.dataset.rtab === tab;
     b.setAttribute('aria-selected', on);
     b.tabIndex = on ? 0 : -1;
   });
-  document.querySelectorAll('#cResult .rpane').forEach(p => { p.hidden = p.dataset.pane !== tab; });
-  document.querySelectorAll('#cResult .rp-step').forEach(b => b.classList.toggle('on', b.dataset.rtab === tab));
+  document.querySelectorAll('#rResult .rpane').forEach(p => { p.hidden = p.dataset.pane !== tab; });
+  document.querySelectorAll('#rResult .rp-step').forEach(b => b.classList.toggle('on', b.dataset.rtab === tab));
 }
 
 // 진행 단계 표시줄 (각 단계를 누르면 그 탭으로 간다)
 function renderSteps() {
-  const el = $('#cResult .rp-steps');
+  const el = $('#rResult .rp-steps');
   if (!el) return;
   const { comments, ai, videoAi, overall, skipVideo } = commentData;
   const done = comments.filter(c => c.ai).length;
@@ -1712,7 +1879,7 @@ function printReport() {
 function renderComments() {
   const { video, comments } = commentData;
   if (!video) return;
-  const keywords = $('#cKeywords').value.split(',').map(s => s.trim()).filter(Boolean);
+  const keywords = $('#rKeywords').value.split(',').map(s => s.trim()).filter(Boolean);
   const lower = comments.map(c => norm(c.text));
   const mentions = keywords.map(k => {
     const kl = norm(k);
@@ -1738,7 +1905,7 @@ function renderComments() {
     { key: 'id', label: '댓글ID', type: 'text' },
   ];
 
-  const body = block($('#cResult'), {
+  const body = block($('#rResult'), {
     title: video.title,
     sub: `<a href="${esc(video.url)}" target="_blank" rel="noopener">${esc(video.channelTitle)}</a> · 게시 ${esc(csvVal.date(video.publishedAt))} · 길이 ${esc(fmt.dur(video.duration))} · 조회수 ${fmt.num(video.views)} · 좋아요 ${fmt.num(video.likes)} · 전체 댓글 ${fmt.num(video.comments)}개(답글 포함) 중 ${fmt.num(comments.length)}개 수집`,
     actions: [{
@@ -1817,8 +1984,8 @@ function renderComments() {
     <div class="ctable"></div>`;
 
   // 리포트: 진행 단계 + 안쪽 탭(종합 · 영상 · 댓글 반응 · 댓글 원문). 인쇄할 때는 모든 탭이 이어서 나온다.
-  $('.card', $('#cResult')).classList.add('report');
-  $('.block-head', $('#cResult')).insertAdjacentHTML('afterbegin', `<img class="rp-thumb" src="https://i.ytimg.com/vi/${esc(video.id)}/mqdefault.jpg" alt="">`);
+  $('.card', $('#rResult')).classList.add('report');
+  $('.block-head', $('#rResult')).insertAdjacentHTML('afterbegin', `<img class="rp-thumb" src="https://i.ytimg.com/vi/${esc(video.id)}/mqdefault.jpg" alt="">`);
   body.innerHTML = `
     <p class="print-only rp-print-meta">${esc(video.url)} · 리포트 작성 ${esc(new Date().toLocaleString('ko-KR'))}</p>
     <div class="rp-steps"></div>
@@ -1991,8 +2158,8 @@ function renderAccount() {
 // 허용되지 않은 계정에는 영상 리포트(AI) 탭을 아예 보여 주지 않는다. 실제 차단은 서버가 한다.
 function applyAccess() {
   const ok = canUseAi();
-  document.querySelectorAll('[data-tab="comments"], [data-go="comments"]').forEach(el => { el.hidden = !ok; });
-  if (!ok && $('#tab-comments').classList.contains('active')) switchTab('home');
+  document.querySelectorAll('[data-tab="report"], [data-go="report"]').forEach(el => { el.hidden = !ok; });
+  if (!ok && $('#tab-report').classList.contains('active')) switchTab('home');
 }
 
 async function logout() {
@@ -2016,7 +2183,7 @@ const AI_PARALLEL = 4;    // 동시에 보내는 요청 수
 const SENTS = ['긍정', '부정', '복합', '중립'];
 const SENT_CLS = { 긍정: 'pos', 부정: 'neg', 복합: 'mix', 중립: 'neu' };
 
-const aiModel = () => AI_MODELS.find(m => m.id === ($('#cModel')?.value || store('claude_model'))) || AI_MODELS[0];
+const aiModel = () => AI_MODELS.find(m => m.id === ($('#rModel')?.value || store('claude_model'))) || AI_MODELS[0];
 const modelLabel = id => AI_MODELS.find(m => m.id === id)?.label.split(' · ')[0] || id;
 
 // 실행 상태 (화면을 다시 그려도 유지). 댓글·영상·종합 분석이 각자 따로 돈다.
@@ -2094,7 +2261,7 @@ const usageKrw = (u, model) => (u.in * model.in + u.out * model.out) / 1e6 * KRW
 
 const aiContext = () => {
   const v = commentData.video;
-  return { title: v.title, channel: v.channelTitle, keywords: $('#cKeywords').value.trim() };
+  return { title: v.title, channel: v.channelTitle, keywords: $('#rKeywords').value.trim() };
 };
 
 // 종합 분석에 넘기는 댓글 분석 요약
@@ -2288,7 +2455,7 @@ function timeLink(t) {
 }
 
 function renderVideoAiBox() {
-  const el = $('#cResult .cvid');
+  const el = $('#rResult .cvid');
   if (!el) return;
   const r = commentData.videoAi, d = r?.data;
   const btn = vidRun.active
@@ -2370,7 +2537,7 @@ async function runOverall() {
 }
 
 function renderOverallBox() {
-  const el = $('#cResult .call');
+  const el = $('#rResult .call');
   if (!el) return;
   const { ai, videoAi, overall } = commentData;
   const ready = !!ai?.summary && !vidRun.active;
@@ -2422,7 +2589,7 @@ function renderOverallBox() {
 const sentTag = s => `<span class="sent s-${SENT_CLS[s]}">${esc(s)}</span>`;
 
 function renderAiBox() {
-  const el = $('#cResult .cai');
+  const el = $('#rResult .cai');
   if (!el) return;
   const { comments, ai } = commentData;
   const model = aiModel();
@@ -2501,7 +2668,7 @@ function renderAiBox() {
     </div>` : ''}
     <p class="muted ai-foot">분석 모델: ${[...(ai?.models || [])].map(id => esc(modelLabel(id))).join(', ')} · 사용 토큰 입력 ${fmt.num(ai?.usage.in)} · 출력 ${fmt.num(ai?.usage.out)} · 비용 ${fmtKrw(ai?.usage.krw || 0)}(추정)</p>`;
   setStatus('#aiStatus', aiRun.msg, aiRun.kind);
-  syncFilterChips($('#cResult'));
+  syncFilterChips($('#rResult'));
 }
 
 function syncFilterChips(root) {
@@ -2902,7 +3069,7 @@ async function loadWeather() {
  * 다시 실행은 하지 않는다 (할당량이 쓰이므로 직접 누르게 한다).
  */
 const RECENT_MAX = 8;
-const TAB_NAMES = { channels: '채널 비교·분석', videos: '영상 비교·분석', search: '키워드 검색', comments: '영상 리포트', thumbs: '썸네일' };
+const TAB_NAMES = { channels: '채널 비교·분석', videos: '영상 비교·분석', search: '키워드 검색', comments: '댓글 분석', report: 'AI 영상 리포트', thumbs: '썸네일' };
 
 function loadRecent() {
   try { return JSON.parse(store('yt_recent') || '[]'); } catch { return []; }
@@ -3012,6 +3179,7 @@ const PANEL_RESULTS = {
   videos: ['#vResult'],
   search: ['#sResult'],
   comments: ['#cResult'],
+  report: ['#rResult'],
   thumbs: ['#tResult'],
 };
 
@@ -3035,12 +3203,13 @@ function resetPanel(name) {
   }
   if (name === 'videos') videoResults = [];
   if (name === 'search') { searchSession = null; searchResults = []; updateSearchCost(); }
-  if (name === 'comments') { aiStop(); commentData = { video: null, comments: [] }; $('#cModel').value = AI_MODELS.find(m => m.id === store('claude_model'))?.id || AI_MODELS[0].id; }
+  if (name === 'comments') basicData = { video: null, comments: [] };
+  if (name === 'report') { aiStop(); commentData = { video: null, comments: [] }; $('#rModel').value = AI_MODELS.find(m => m.id === store('claude_model'))?.id || AI_MODELS[0].id; }
   if (name === 'thumbs') thumbResults = [];
 }
 
 function switchTab(name) {
-  if (name === 'comments' && !canUseAi()) { toast('영상 리포트는 관리자가 허용한 계정만 쓸 수 있습니다.'); name = 'home'; }
+  if (name === 'report' && !canUseAi()) { toast('AI 영상 리포트는 관리자가 허용한 계정만 쓸 수 있습니다.'); name = 'home'; }
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
   if (name === 'home') renderRecent();
@@ -3066,17 +3235,20 @@ function init() {
   $('#vRun').onclick = () => run($('#vRun'), '#vStatus', runVideos);
   $('#trRun').onclick = () => run($('#trRun'), '#trStatus', runTrending);
   $('#sRun').onclick = () => run($('#sRun'), '#sStatus', runSearch);
-  $('#cModel').innerHTML = AI_MODELS.map(m => `<option value="${m.id}">${esc(m.label)}</option>`).join('');
-  $('#cModel').value = aiModel().id;
-  $('#cModel').onchange = () => { store('claude_model', $('#cModel').value); renderAiBox(); };
-  $('#cRun').onclick = () => run($('#cRun'), '#cStatus', runReport);
-  $('#cCollect').onclick = () => run($('#cCollect'), '#cStatus', runComments);
+  $('#rModel').innerHTML = AI_MODELS.map(m => `<option value="${m.id}">${esc(m.label)}</option>`).join('');
+  $('#rModel').value = aiModel().id;
+  $('#rModel').onchange = () => { store('claude_model', $('#rModel').value); renderAiBox(); };
+  $('#rRun').onclick = () => run($('#rRun'), '#rStatus', runReport);
+  $('#rCollect').onclick = () => run($('#rCollect'), '#rStatus', runComments);
   $('#tRun').onclick = () => run($('#tRun'), '#tStatus', runThumbs);
   ['#sQuery', '#sExTitle', '#sExDesc', '#sExTags', '#sExChannel'].forEach(s => {
     $(s).onkeydown = e => { if (e.key === 'Enter') $('#sRun').click(); };
   });
+  $('#rVideo').onkeydown = e => { if (e.key === 'Enter') $('#rRun').click(); };
+  $('#cRun').onclick = () => run($('#cRun'), '#cStatus', runBasicComments);
   $('#cVideo').onkeydown = e => { if (e.key === 'Enter') $('#cRun').click(); };
-  $('#cKeywords').oninput = () => renderComments();
+  $('#cKeywords').addEventListener('input', () => basicData.video && renderBasicComments());
+  $('#rKeywords').oninput = () => renderComments();
   ['#sType', '#sCount', '#sPeriod'].forEach(s => { $(s).onchange = updateSearchCost; });
   $('#sCountCustom').oninput = updateSearchCost;
   // 결과 화면에 나중에 그려지는 ⓘ 버튼도 동작하도록 문서 전체에서 받는다
@@ -3097,6 +3269,7 @@ function init() {
     videos: initPicker($('#tab-videos .picker'), { type: 'video', target: '#vInput', toUrl: id => `https://www.youtube.com/watch?v=${id}` }),
     thumbs: initPicker($('#tab-thumbs .picker'), { type: 'video', target: '#tInput', toUrl: id => `https://www.youtube.com/watch?v=${id}` }),
     comments: initPicker($('#tab-comments .picker'), { type: 'video', target: '#cVideo', toUrl: id => `https://www.youtube.com/watch?v=${id}`, single: true }),
+    report: initPicker($('#tab-report .picker'), { type: 'video', target: '#rVideo', toUrl: id => `https://www.youtube.com/watch?v=${id}`, single: true }),
   };
   window.addEventListener('panelreset', e => pickers[e.detail]?.reset());
   // 탭을 오가도 결과는 남겨 두고, 지우고 싶을 때만 "새로 시작"으로 그 탭을 처음 상태로 돌린다

@@ -628,8 +628,8 @@ table.data th.sel, table.data td.sel { width: 1%; padding: 0 2px 0 10px; cursor:
 .call button[disabled] { opacity: .45; cursor: not-allowed; }
 
 /* ---------- 영상 리포트: 진행 단계 · 안쪽 탭 · 인쇄 ---------- */
-.row > #cCollect { margin-left: auto; }
-.row > #cCollect + .primary { margin-left: 0; }
+.row > #rCollect { margin-left: auto; }
+.row > #rCollect + .primary { margin-left: 0; }
 .grid .span2 { grid-column: span 2; }
 .check-field .check { margin-top: 0; min-height: 38px; font-weight: 400; cursor: pointer; }
 @media (max-width: 520px) { .grid .span2 { grid-column: 1 / -1; } }
@@ -684,11 +684,11 @@ table.data th.sel, table.data td.sel { width: 1%; padding: 0 2px 0 10px; cursor:
 @media print {
   @page { margin: 14mm 12mm; }
   body { background: #fff; font-size: 12px; }
-  body::before, body::after, main::before, main::after, .top, .tabs, .panel-head, #tab-comments > .card, #cStatus, footer, .toast, #toast, .login-gate,
+  body::before, body::after, main::before, main::after, .top, .tabs, .panel-head, #tab-report > .card, #rStatus, footer, .toast, #toast, .login-gate,
   .block-actions, .rp-steps, .rtabs, .ai-controls, .status-line, .ai-stale, .cfilter, .ctable, .ai-empty, .info-btn { display: none !important; }
   main, .panel, .card { margin: 0 !important; padding: 0 !important; border: 0 !important; background: #fff !important; box-shadow: none !important; max-width: none !important; }
-  .panel:not(#tab-comments) { display: none !important; }
-  #tab-comments { display: block !important; }
+  .panel:not(#tab-report) { display: none !important; }
+  #tab-report { display: block !important; }
   .rpane, .rpane[hidden] { display: block !important; }
   .rpane + .rpane { margin-top: 18px; }
   .cvid, .cai, .call { border: 1px solid #999 !important; break-inside: auto; background: #fff !important; }

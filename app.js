@@ -2040,7 +2040,7 @@ async function runAi({ restart = false } = {}) {
   const { video, comments } = commentData;
   if (!video || aiRun.active) return;
   if (restart) {
-    if (!confirm('지금까지의 댓글 AI 분석 결과를 지우고 처음부터 다시 분석할까요? 비용이 다시 듭니다.')) return;
+    if (!confirm('지금까지의 댓글 AI 분석 결과를 지우고 처음부터 다시 분석할까요?')) return;
     comments.forEach(c => { delete c.ai; });
     commentData.ai = null;
   }
@@ -2132,7 +2132,7 @@ async function runAi({ restart = false } = {}) {
       weaknesses: (data.weaknesses || []).slice(0, 5),
       ad: { level: data.ad?.level || '낮음', reasons: (data.ad?.reasons || []).slice(0, 4) },
     };
-    aiSetStatus(`댓글 분석 완료 · 지금까지 쓴 비용 ${fmtKrw(ai.usage.krw)} (토큰 기준 추정)`, 'ok');
+    aiSetStatus('댓글 분석 완료', 'ok');
   } catch (e) {
     console.error(e);
     if (commentData !== mine) return;
@@ -2154,7 +2154,6 @@ function renderAiBox() {
   const model = aiModel();
   const done = comments.filter(c => c.ai).length;
   const left = comments.filter(c => !c.ai);
-  const est = aiEstimateKrw(model, left.length ? left : comments);
   const complete = done === comments.length && !!ai?.summary;
 
   let btn;
@@ -2170,7 +2169,6 @@ function renderAiBox() {
       <div class="ai-controls">
         <label class="ai-model"><span class="muted">모델</span>
           <select data-ai="model" ${aiRun.active ? 'disabled' : ''}>${AI_MODELS.map(m => `<option value="${m.id}" ${m.id === model.id ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}</select></label>
-        ${complete || aiRun.active ? '' : `<span class="muted ai-est">${left.length && done ? `남은 ${fmt.num(left.length)}개 ` : `댓글 ${fmt.num(comments.length)}개 `}예상 비용 ${fmtKrw(est)}</span>`}
         ${btn}
       </div>
     </div>
@@ -2226,7 +2224,7 @@ function renderAiBox() {
       ${agg.ad ? chip('ad', '1', '광고를 언급한 댓글', fmt.num(agg.ad)) : '<span class="muted">광고를 언급한 댓글은 없습니다.</span>'}
       <p class="muted">AI의 추정입니다. 유료 광고 여부는 영상의 “유료 광고 포함” 표시와 설명란을 직접 확인해 주세요.</p>
     </div>` : ''}
-    <p class="muted ai-foot">분석 모델: ${[...(ai?.models || [])].map(id => esc(modelLabel(id))).join(', ')} · 사용 토큰 입력 ${fmt.num(ai?.usage.in)} · 출력 ${fmt.num(ai?.usage.out)} · 비용 ${fmtKrw(ai?.usage.krw || 0)}(추정)</p>`;
+    <p class="muted ai-foot">분석 모델: ${[...(ai?.models || [])].map(id => esc(modelLabel(id))).join(', ')}</p>`;
   setStatus('#aiStatus', aiRun.msg, aiRun.kind);
   syncFilterChips($('#cResult'));
 }
@@ -2264,8 +2262,6 @@ function aiSheets() {
       ] : [['요약', '모든 댓글 분석이 끝나지 않아 요약이 없습니다.']]),
       ['긍정어 상위', agg.posWords.map(([w, c]) => `${w}(${c})`).join(', ')],
       ['부정어 상위', agg.negWords.map(([w, c]) => `${w}(${c})`).join(', ')],
-      ['사용 토큰', `입력 ${ai?.usage.in || 0} · 출력 ${ai?.usage.out || 0}`],
-      ['비용(추정, 원)', Math.round(ai?.usage.krw || 0)],
     ]);
     sheets.push(sheetFrom('댓글 속성별 반응', [
       { key: 'name', label: '속성', type: 'text' },

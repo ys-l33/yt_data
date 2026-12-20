@@ -1913,8 +1913,8 @@ function renderAccount() {
   const el = $('#accountInfo');
   if (!el) return;
   el.innerHTML = currentUser
-    ? `<div class="account-row">${currentUser.picture ? `<img src="${esc(currentUser.picture)}" alt="" referrerpolicy="no-referrer">` : ''}<div><b>${esc(currentUser.name || currentUser.email)}</b><div class="muted">${esc(currentUser.email)}</div></div></div>
-      <p class="access-line">${currentUser.ai ? '<span class="sent s-pos">댓글 AI 분석 사용 가능</span>' : '<span class="sent s-neu">댓글 AI 분석 권한 없음</span> <span class="muted">댓글 AI 분석은 관리자가 허용한 계정만 쓸 수 있습니다. 필요하면 관리자에게 이 이메일을 알려 주세요.</span>'}</p>`
+    ? `<div class="account-row">${currentUser.picture ? `<img src="${esc(currentUser.picture)}" alt="" referrerpolicy="no-referrer">` : ''}<div><b>${esc(currentUser.name || currentUser.email)}</b><div class="muted">${esc(currentUser.email)}</div></div>
+      ${currentUser.ai ? '<span class="sent s-pos">댓글 AI 분석 사용 가능</span>' : '<span class="sent s-neu" title="필요하면 관리자에게 이 이메일을 알려 주세요.">댓글 AI 분석 권한 없음</span>'}</div>`
     : '<span class="muted">로그인하지 않았습니다.</span>';
   $('#logoutBtn').hidden = !currentUser;
 }

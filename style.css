@@ -632,7 +632,9 @@ table.data th.sel, table.data td.sel { width: 1%; padding: 0 2px 0 10px; cursor:
 .login-gate[hidden] { display: none; }
 .login-gate .modal-sheet { width: min(460px, 100%); }
 #loginButton { margin: 20px 0 6px; min-height: 44px; }
-.account-row { display: flex; align-items: center; gap: 12px; }
+.account-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin-bottom: 14px; }
+.account-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.account-row .sent { margin-left: 6px; }
 .account-row img { width: 40px; height: 40px; border-radius: 50%; }
 .cvid, .call { border: 1px solid var(--rule-2); padding: 18px 20px; margin: 0 0 22px; background: var(--paper-hi); }
 .call { border-color: var(--ink); }

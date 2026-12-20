@@ -382,6 +382,12 @@ const fmt = {
     const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
     return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec).padStart(2, '0');
   },
+  // 12분 30초 · 1시간 5분 · 45초
+  durKo: s => {
+    if (!s) return '-';
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    return [h && `${h}시간`, m && `${m}분`, sec && `${sec}초`].filter(Boolean).join(' ');
+  },
   compact: v => {
     if (v == null || isNaN(v)) return '-';
     const a = Math.abs(v);
@@ -783,7 +789,7 @@ function initPicker(root, { type, target, toUrl, single = false }) {
       items.push(...chs.map(c => ({ id: c.id, url: c.url, title: c.title, thumb: c.thumb, meta: `${c.handle || ''} · 구독자 ${c.subs == null ? '비공개' : fmt.compact(c.subs)} · 영상 ${fmt.num(c.videoCount)}개` })));
     } else {
       const vids = await fetchVideos(ids);
-      items.push(...vids.map(v => ({ id: v.id, url: v.url, title: v.title, thumb: v.thumb, meta: `${v.channelTitle} · ${fmt.date(v.publishedAt)} · 조회수 ${fmt.compact(v.views)}` })));
+      items.push(...vids.map(v => ({ id: v.id, url: v.url, title: v.title, thumb: v.thumb, meta: `${v.channelTitle} · 길이 ${v.isLive ? '라이브' : fmt.durKo(v.duration)} · ${fmt.date(v.publishedAt)} · 조회수 ${fmt.compact(v.views)}` })));
     }
   };
   const guarded = async (fn, msg) => {

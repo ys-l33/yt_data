@@ -2356,7 +2356,7 @@ function renderAiBox() {
     </table></div>` : ''}
     ${s ? `
     <div class="two-col ai-sw">${[['pos', '댓글 긍정 의견', s.strengths], ['neg', '댓글 부정 의견', s.weaknesses]].map(([k, t, list]) => `
-      <div class="op op-${k}"><h4><span class="dot s-${k}"></span>${t} <span class="muted">${list.length}개</span></h4>
+      <div class="op op-${k}"><h4><span class="dot s-${k}"></span>${t}</h4>
         ${list.length ? `<ol class="op-list">${list.map((x, i) => `
           <li class="op-card"><span class="op-no">${String(i + 1).padStart(2, '0')}</span><div>
             <b>${esc(x.point)}</b>

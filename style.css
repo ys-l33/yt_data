@@ -568,23 +568,20 @@ table.data th.sel, table.data td.sel { width: 1%; padding: 0 2px 0 10px; cursor:
 .ai-head h4 { font-size: 17px; margin-bottom: 4px; }
 .ai-head p { margin: 0; font-size: 13px; word-break: keep-all; }
 .ai-controls { display: flex; justify-content: flex-end; align-items: center; gap: 12px; flex-wrap: wrap; padding-top: 14px; border-top: 1px dashed var(--rule); }
-.ai-model { display: inline-flex; padding: 3px; gap: 3px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--paper-hi); }
-.ai-opt { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 104px; padding: 6px 14px; border-radius: 999px; cursor: pointer; line-height: 1.2; color: var(--ink-2); transition: background .15s, color .15s; }
+.ai-model { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--paper-hi); }
+.ai-opt { position: relative; display: inline-flex; align-items: baseline; gap: 5px; padding: 5px 12px; border-radius: 999px; cursor: pointer; line-height: 1.3; color: var(--ink-2); white-space: nowrap; transition: background .15s, color .15s; }
 .ai-opt input { position: absolute; opacity: 0; pointer-events: none; }
-.ai-opt b { font-size: 13px; font-weight: 600; white-space: nowrap; }
-.ai-opt small { white-space: nowrap; }
-.ai-opt small { font-size: 11px; margin-top: 2px; opacity: .8; }
+.ai-opt b { font-size: 12.5px; font-weight: 600; }
+.ai-opt small { font-size: 11px; opacity: .75; }
 .ai-opt:hover { background: var(--tint); color: var(--ink); }
 .ai-opt.on { background: var(--ink); color: var(--ivory); }
-.ai-opt.on small { opacity: .75; }
 .ai-opt.off { cursor: default; opacity: .55; }
 .ai-opt.off.on { opacity: .8; }
 .ai-opt:has(input:focus-visible) { outline: 2px solid var(--green); outline-offset: 2px; }
 @media (max-width: 640px) {
   .ai-controls { justify-content: stretch; }
   .ai-model { width: 100%; }
-  .ai-opt { flex: 1; min-width: 0; padding: 6px 4px; }
-  .ai-opt b { font-size: 12px; }
+  .ai-opt { flex: 1; flex-direction: column; align-items: center; gap: 0; padding: 4px 4px; }
   .ai-opt small { font-size: 10px; }
   .ai-controls > .btn, .ai-controls > button { width: 100%; justify-content: center; }
 }

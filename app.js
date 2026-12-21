@@ -19,16 +19,60 @@ const getKey = () => memKey || store('yt_api_key') || '';
 
 // YouTube 할당량은 태평양 시간 자정에 초기화된다
 const ptDate = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' });
-function quotaUsed() {
+// 로그인하면 사용량을 계정 기준(서버)으로 합산한다. 서버에 못 닿으면 이 브라우저의 기록을 쓴다.
+const acctQuota = { day: '', used: 0, pending: 0, on: false, timer: null };
+function localQuota() {
   try {
     const q = JSON.parse(store('yt_quota') || '{}');
     return q.date === ptDate() ? q.used : 0;
   } catch { return 0; }
 }
+function quotaUsed() {
+  if (acctQuota.on && acctQuota.day === ptDate()) return acctQuota.used + acctQuota.pending;
+  return localQuota();
+}
 function addQuota(n) {
-  store('yt_quota', JSON.stringify({ date: ptDate(), used: quotaUsed() + n }));
+  store('yt_quota', JSON.stringify({ date: ptDate(), used: localQuota() + n }));
+  if (currentUser) {
+    if (acctQuota.day !== ptDate()) Object.assign(acctQuota, { day: ptDate(), used: 0, pending: 0 });
+    acctQuota.pending += n;
+    clearTimeout(acctQuota.timer);
+    acctQuota.timer = setTimeout(flushQuota, 1500);
+  }
   renderStatus();
 }
+async function loadQuota() {
+  clearTimeout(acctQuota.timer);
+  if (!currentUser) { Object.assign(acctQuota, { on: false, pending: 0 }); renderStatus(); return; }
+  const day = ptDate();
+  try {
+    const r = await api(`quota?day=${day}`);
+    Object.assign(acctQuota, { day, used: r.used, pending: 0, on: true });
+  } catch {
+    acctQuota.on = false;
+  }
+  renderStatus();
+}
+async function flushQuota() {
+  clearTimeout(acctQuota.timer);
+  const add = acctQuota.pending, day = acctQuota.day;
+  if (!add || !currentUser) return;
+  acctQuota.pending = 0;
+  try {
+    const r = await api('quota', { day, add });
+    if (acctQuota.day === day) { acctQuota.used = r.used; acctQuota.on = true; }
+  } catch (e) {
+    if (e.status === 503 || e.status === 401) acctQuota.on = false;
+    else if (acctQuota.day === day) acctQuota.pending += add; // 다음에 다시 보낸다
+  }
+  renderStatus();
+}
+// 창을 닫기 직전에 남은 사용량을 보낸다
+addEventListener('pagehide', () => {
+  if (!acctQuota.pending || !currentUser) return;
+  navigator.sendBeacon('/api/quota', new Blob([JSON.stringify({ day: acctQuota.day, add: acctQuota.pending })], { type: 'application/json' }));
+  acctQuota.pending = 0;
+});
 
 function renderStatus() {
   const ks = $('#keyStatus');
@@ -1837,6 +1881,8 @@ let currentUser = null;
 function showLogin(msg = '') {
   const wasOpen = !$('#loginGate').hidden;
   currentUser = null;
+  acctQuota.on = false;
+  renderStatus();
   $('#loginGate').hidden = false;
   if (!wasOpen && !$('#loginButton').firstChild) renderGoogleButton();
   document.body.classList.add('modal-open');
@@ -1910,6 +1956,7 @@ const canUseAi = () => !!currentUser?.ai;
 function renderAccount() {
   applyAccess();
   loadHistory();
+  loadQuota();
   const el = $('#accountInfo');
   if (!el) return;
   el.innerHTML = currentUser
@@ -1930,6 +1977,7 @@ function applyAccess() {
 }
 
 async function logout() {
+  await flushQuota();
   try { await api('logout', {}); } catch { /* 쿠키만 지우면 되므로 무시 */ }
   window.google?.accounts?.id?.disableAutoSelect?.();
   showLogin('로그아웃했습니다.');

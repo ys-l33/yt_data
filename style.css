@@ -803,3 +803,5 @@ select:disabled { cursor: default; }
 .vsp-def { margin: -4px 0 8px; font-size: 12px; }
 .vsp-kind { display: inline-block; margin-right: 6px; padding: 0 5px; font-style: normal; font-size: 11px; font-weight: 600; color: var(--ink-2); border: 1px solid var(--rule-2); border-radius: 3px; }
 .vsp-note { margin: 6px 0 18px; font-size: 12px; }
+.vsp { margin-bottom: 22px; }
+h4 .info-wrap { margin-left: 6px; } h4 .info-pop { font: 400 13px/1.6 var(--f-body); letter-spacing: 0; }

@@ -2571,7 +2571,7 @@ function renderVision() {
         ${arr(d.key_quotes).length ? `<div class="vq-grid">${arr(d.key_quotes).map(x => `
           <figure class="vq-card"><blockquote>${esc(x.quote)}</blockquote>${x.time ? `<figcaption>${T(x.time)}</figcaption>` : ''}</figure>`).join('')}</div>` : '<p class="muted">-</p>'}
       </div>
-      <h4>협찬·제휴</h4>
+      <h4>협찬·제휴<span class="info-wrap"><button type="button" class="info-btn info-sm" data-pop="vspInfo" aria-label="협찬·제휴 판단 기준" aria-expanded="false" aria-controls="vspInfo">i</button><div id="vspInfo" class="info-pop align-left" role="dialog" aria-label="협찬·제휴 판단 기준" hidden>영상 아래의 유튜브 쇼핑 제품 태그(“○개 제품 · 수수료를 받습니다”)는 YouTube API로 가져올 수 없어 반영되지 않습니다. 영상과 설명란에서 찾은 근거만 보여 줍니다.</div></span></h4>
       <div class="two-col vsp">
         <div class="ai-ad">
           <h4>협찬·광고 <span class="sent s-${spOn ? 'mix' : 'neu'}">${spOn ? '있음' : '찾지 못함'}</span></h4>
@@ -2584,7 +2584,7 @@ function renderVision() {
           ${evList(af.evidence, [...ds.aff, ...(ds.links.length ? [`제휴 링크 ${ds.links.length}개 (${linkSummary(ds.links)})`] : [])])}
         </div>
       </div>
-      <p class="muted vsp-note">영상 아래의 유튜브 쇼핑 제품 태그(“○개 제품 · 수수료를 받습니다”)는 YouTube API로 가져올 수 없어 반영되지 않습니다. 영상과 설명란에서 찾은 근거만 보여 줍니다.</p>
+
       <p class="muted ai-foot">분석 모델: ${esc(r.model)} · ${r.detail === 'high' ? '자세히' : '빠르게'} · 시각을 누르면 유튜브에서 그 장면부터 재생됩니다. AI가 놓치거나 잘못 볼 수 있으니 중요한 내용은 영상에서 확인해 주세요.</p>
     </div>`;
 }

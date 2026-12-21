@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,300;0,500;1,300&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..600,0..100,0..1;1,9..144,300..600,0..100,0..1&family=Gowun+Batang:wght@400;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=20261221-09">
+  <link rel="stylesheet" href="style.css?v=20261221-10">
 </head>
 <body>
   <div class="ambient" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -45,12 +45,11 @@
   <nav class="tabs" role="tablist">
     <button role="tab" data-tab="home" class="active"><span class="no">00</span>홈</button>
     <button role="tab" data-tab="channels"><span class="no">01</span>채널 비교·분석</button>
-    <button role="tab" data-tab="videos"><span class="no">02</span>영상 비교·분석</button>
-    <button role="tab" data-tab="vision" hidden><span class="no">03</span>영상 AI 분석 <span class="beta">Beta</span></button>
-    <button role="tab" data-tab="comments"><span class="no">04</span>댓글 분석</button>
-    <button role="tab" data-tab="search"><span class="no">05</span>키워드 검색</button>
-    <button role="tab" data-tab="thumbs"><span class="no">06</span>썸네일 다운로드</button>
-    <button role="tab" data-tab="settings"><span class="no">07</span>API 키 설정</button>
+    <button role="tab" data-tab="single"><span class="no">02</span>단일 영상 분석</button>
+    <button role="tab" data-tab="videos"><span class="no">03</span>여러 영상 비교</button>
+    <button role="tab" data-tab="search"><span class="no">04</span>키워드 검색</button>
+    <button role="tab" data-tab="thumbs"><span class="no">05</span>썸네일 다운로드</button>
+    <button role="tab" data-tab="settings"><span class="no">06</span>API 키 설정</button>
   </nav>
 
   <main>
@@ -60,11 +59,10 @@
 
       <div class="feature-grid">
         <button type="button" class="feature" data-go="channels"><span class="no">01</span><strong>채널 비교·분석</strong><span class="desc">여러 채널의 구독자, 평균·중앙값 조회수, 참여율 등을 한 표로 비교합니다.</span><span class="go">바로 가기 →</span></button>
-        <button type="button" class="feature" data-go="videos"><span class="no">02</span><strong>영상 비교·분석</strong><span class="desc">여러 영상의 조회수, 좋아요, 댓글, 참여율을 한 표로 모으고 합계를 냅니다.</span><span class="go">바로 가기 →</span></button>
-        <button type="button" class="feature" data-go="vision" data-tab="vision" hidden><span class="no">03</span><strong>영상 AI 분석 <span class="beta">Beta</span></strong><span class="desc">AI가 영상의 화면과 소리를 직접 보고 구간별 내용, 장단점, 핵심 발언, 협찬 표기를 정리합니다.</span><span class="go">바로 가기 →</span></button>
-        <button type="button" class="feature" data-go="comments"><span class="no">04</span><strong>댓글 분석</strong><span class="desc">영상 댓글을 수집해 자주 쓰인 단어와 키워드 언급 수·비율을 보여줍니다.</span><span class="go">바로 가기 →</span></button>
-        <button type="button" class="feature" data-go="search"><span class="no">05</span><strong>키워드 검색</strong><span class="desc">키워드로 영상·채널을 검색하고 조회수, 구독자 등 지표를 함께 보여줍니다.</span><span class="go">바로 가기 →</span></button>
-        <button type="button" class="feature" data-go="thumbs"><span class="no">06</span><strong>썸네일 다운로드</strong><span class="desc">영상 썸네일을 크기별로 미리 보고 내려받습니다.</span><span class="go">바로 가기 →</span></button>
+        <button type="button" class="feature" data-go="single"><span class="no">02</span><strong>단일 영상 분석</strong><span class="desc">영상 하나의 지표와 댓글 반응을 봅니다. 허용된 계정은 AI로 영상 내용과 댓글도 분석합니다.</span><span class="go">바로 가기 →</span></button>
+        <button type="button" class="feature" data-go="videos"><span class="no">03</span><strong>여러 영상 비교</strong><span class="desc">여러 영상의 조회수, 좋아요, 댓글, 참여율을 한 표로 모으고 합계를 냅니다.</span><span class="go">바로 가기 →</span></button>
+        <button type="button" class="feature" data-go="search"><span class="no">04</span><strong>키워드 검색</strong><span class="desc">키워드로 영상·채널을 검색하고 조회수, 구독자 등 지표를 함께 보여줍니다.</span><span class="go">바로 가기 →</span></button>
+        <button type="button" class="feature" data-go="thumbs"><span class="no">05</span><strong>썸네일 다운로드</strong><span class="desc">영상 썸네일을 크기별로 미리 보고 내려받습니다.</span><span class="go">바로 가기 →</span></button>
       </div>
 
       <div class="home-cols">
@@ -213,9 +211,95 @@
       <div id="chDetail"></div>
     </section>
 
-    <!-- 영상 비교·분석 -->
+    <!-- 단일 영상 분석: 지표 · 댓글 분석 · 영상 AI 분석 -->
+    <section id="tab-single" class="panel">
+      <div class="panel-head"><span class="kicker">(02) — SINGLE VIDEO</span><h2 class="title">단일 영상 분석</h2><p class="panel-desc">영상 하나의 지표와 댓글 반응을 한곳에서 봅니다.<span class="ai-only" hidden> 허용된 계정은 AI로 영상 내용과 댓글 반응도 분석할 수 있습니다.</span></p></div>
+      <div class="card">
+        <div class="grid">
+          <label class="field wide">
+            <span>영상 URL 또는 ID</span>
+            <input id="oVideo" type="text" placeholder="https://www.youtube.com/watch?v=xxxxxxxxxxx">
+          </label>
+          <div class="picker wide" data-kind="video">
+            <div class="picker-row">
+              <span class="picker-label">검색해서 선택</span>
+              <input type="text" class="picker-q" placeholder="예: 무선 이어폰 리뷰" aria-label="YouTube에서 영상 검색">
+              <button type="button" class="ghost small picker-go">검색</button>
+              <span class="muted picker-cost">검색 1회 약 100 유닛</span>
+            </div>
+            <div class="picker-status muted"></div>
+            <ul class="picker-list"></ul>
+          </div>
+        </div>
+        <div class="row">
+          <button id="oRun" class="primary">불러오기</button>
+        </div>
+      </div>
+      <div id="oStatus" class="status-line"></div>
+      <div id="oHead"></div>
+
+      <div class="subtabs" role="tablist" aria-label="단일 영상 분석 항목">
+        <button type="button" role="tab" data-sub="overview" class="active">지표·개요</button>
+        <button type="button" role="tab" data-sub="comments">댓글 분석</button>
+        <button type="button" role="tab" data-sub="vision" class="ai-only" hidden>영상 AI 분석 <span class="beta">Beta</span></button>
+      </div>
+
+      <div class="subpanel active" data-subpanel="overview">
+        <div id="oOverview"></div>
+      </div>
+
+      <div class="subpanel" data-subpanel="comments">
+        <div class="card">
+          <div class="grid">
+          <label class="field">
+            <span>정렬</span>
+            <select id="cOrder"><option value="relevance">인기순</option><option value="time">최신순</option></select>
+          </label>
+          <label class="field">
+            <span>수집 댓글수</span>
+            <select id="cMax"><option>100</option><option selected>500</option><option>1000</option><option>3000</option><option value="all">댓글 전체</option></select>
+          </label>
+          <label class="field wide">
+            <span>언급 키워드 <em>쉼표로 구분</em></span>
+            <input id="cKeywords" type="text" placeholder="예: 예금 토큰">
+          </label>
+          </div>
+          <div class="row">
+            <button id="cRun" class="primary">댓글 수집하기</button>
+          </div>
+          <p class="muted vision-note">최상위 댓글 100개당 할당량 1이 사용됩니다.<span class="ai-only" hidden> 수집한 뒤 AI로 댓글 반응을 분석할 수 있습니다.</span></p>
+        </div>
+        <div id="cSavedHint" class="saved-hint" hidden></div>
+        <div id="cHistory" class="card chist" hidden></div>
+        <div id="cStatus" class="status-line"></div>
+        <div id="cResult"></div>
+      </div>
+
+      <div class="subpanel" data-subpanel="vision">
+        <div class="card">
+          <div class="grid">
+          <label class="field">
+            <span>분석 방식</span>
+            <select id="gDetail"><option value="low" selected>빠르게</option><option value="high">자세히 (더 느림)</option></select>
+          </label>
+          </div>
+          <div class="row">
+            <button id="gCheck" class="ghost" type="button">연결 점검</button>
+            <button id="gRun" class="primary">영상 분석하기</button>
+          </div>
+          <p class="muted vision-note">베타 기능입니다. 3~10분 길이 영상으로 먼저 써 보세요. 영상이 길면 서버 시간 제한(약 5분)을 넘겨 실패할 수 있고, “빠르게”는 작은 글자나 빠른 장면을 놓칠 수 있습니다.</p>
+        </div>
+        <div id="gSavedHint" class="saved-hint" hidden></div>
+        <div id="gHistory" class="card chist" hidden></div>
+        <div id="gStatus" class="status-line"></div>
+        <div id="gCheckResult"></div>
+        <div id="gResult"></div>
+      </div>
+    </section>
+
+    <!-- 여러 영상 비교 -->
     <section id="tab-videos" class="panel">
-      <div class="panel-head"><span class="kicker">(02) — VIDEOS</span><h2 class="title">영상 비교·분석</h2><p class="panel-desc">여러 영상의 지표를 한 번에 모아 볼 때 유용합니다. 단일 영상 분석도 가능합니다.<span class="ai-only" hidden> 표의 “AI 분석”을 누르면 그 영상을 영상 AI 분석 탭에서 바로 분석할 수 있습니다.</span></p></div>
+      <div class="panel-head"><span class="kicker">(03) — COMPARE</span><h2 class="title">여러 영상 비교</h2><p class="panel-desc">여러 영상의 지표를 한 표로 모아 비교합니다. 표의 “분석 →”을 누르면 그 영상을 단일 영상 분석에서 자세히 볼 수 있습니다.</p></div>
       <div class="card">
         <label class="field">
           <span>영상 목록 <em>한 줄에 하나씩 · 영상 URL, 쇼츠 URL, youtu.be 링크, 영상 ID</em></span>
@@ -241,7 +325,7 @@
 
     <!-- 키워드 검색 -->
     <section id="tab-search" class="panel">
-      <div class="panel-head"><span class="kicker">(05) — SEARCH</span><h2 class="title">키워드 검색</h2><p class="panel-desc">키워드로 영상·채널을 찾아 지표를 함께 봅니다. 검색 1회에 할당량 100이 사용됩니다.</p></div>
+      <div class="panel-head"><span class="kicker">(04) — SEARCH</span><h2 class="title">키워드 검색</h2><p class="panel-desc">키워드로 영상·채널을 찾아 지표를 함께 봅니다. 검색 1회에 할당량 100이 사용됩니다.</p></div>
       <div class="card">
         <div class="grid">
           <label class="field wide">
@@ -322,89 +406,9 @@
       <div id="sResult"></div>
     </section>
 
-    <!-- 댓글 수집 -->
-    <section id="tab-comments" class="panel">
-      <div class="panel-head"><span class="kicker">(04) — COMMENTS</span><h2 class="title">댓글 분석</h2><p class="panel-desc">최상위 댓글 100개당 할당량 1이 사용됩니다. 허용된 계정은 AI로 댓글 반응도 분석할 수 있습니다.</p></div>
-      <div class="card">
-        <div class="grid">
-          <label class="field wide">
-            <span>영상 URL 또는 ID</span>
-            <input id="cVideo" type="text" placeholder="https://www.youtube.com/watch?v=xxxxxxxxxxx">
-          </label>
-          <div id="cSavedHint" class="saved-hint wide" hidden></div>
-          <div class="picker wide" data-kind="video">
-            <div class="picker-row">
-              <span class="picker-label">검색해서 선택</span>
-              <input type="text" class="picker-q" placeholder="예: 한국은행 디지털화폐" aria-label="YouTube에서 영상 검색">
-              <button type="button" class="ghost small picker-go">검색</button>
-              <span class="muted picker-cost">검색 1회 약 100 유닛</span>
-            </div>
-            <div class="picker-status muted"></div>
-            <ul class="picker-list"></ul>
-          </div>
-          <label class="field">
-            <span>정렬</span>
-            <select id="cOrder"><option value="relevance">인기순</option><option value="time">최신순</option></select>
-          </label>
-          <label class="field">
-            <span>수집 댓글수</span>
-            <select id="cMax"><option>100</option><option selected>500</option><option>1000</option><option>3000</option><option value="all">댓글 전체</option></select>
-          </label>
-          <label class="field wide">
-            <span>언급 키워드 <em>쉼표로 구분</em></span>
-            <input id="cKeywords" type="text" placeholder="예: 예금 토큰">
-          </label>
-        </div>
-        <div class="row">
-          <button id="cRun" class="primary">수집하기</button>
-        </div>
-      </div>
-      <div id="cHistory" class="card chist" hidden></div>
-      <div id="cStatus" class="status-line"></div>
-      <div id="cResult"></div>
-    </section>
-
-
-    <!-- 영상 AI 분석 (테스트 중, 허용된 계정만) -->
-    <section id="tab-vision" class="panel">
-      <div class="panel-head"><span class="kicker">(03) — VIDEO AI · BETA</span><h2 class="title">영상 AI 분석 <span class="beta">Beta</span></h2><p class="panel-desc">Gemini가 영상의 화면과 소리를 직접 보고 들어 구간별 내용, 장단점, 핵심 발언, 협찬 표기를 정리합니다. 공개 영상만 분석할 수 있습니다.</p></div>
-      <div class="card">
-        <div class="grid">
-          <label class="field wide">
-            <span>영상 URL 또는 ID</span>
-            <input id="gVideo" type="text" placeholder="https://www.youtube.com/watch?v=xxxxxxxxxxx">
-          </label>
-          <div id="gSavedHint" class="saved-hint wide" hidden></div>
-          <div class="picker wide" data-kind="video">
-            <div class="picker-row">
-              <span class="picker-label">검색해서 선택</span>
-              <input type="text" class="picker-q" placeholder="예: 무선 이어폰 리뷰" aria-label="YouTube에서 영상 검색">
-              <button type="button" class="ghost small picker-go">검색</button>
-              <span class="muted picker-cost">검색 1회 약 100 유닛</span>
-            </div>
-            <div class="picker-status muted"></div>
-            <ul class="picker-list"></ul>
-          </div>
-          <label class="field">
-            <span>분석 방식</span>
-            <select id="gDetail"><option value="low" selected>빠르게</option><option value="high">자세히 (더 느림)</option></select>
-          </label>
-        </div>
-        <div class="row">
-          <button id="gCheck" class="ghost" type="button">연결 점검</button>
-          <button id="gRun" class="primary">영상 분석하기</button>
-        </div>
-        <p class="muted vision-note">베타 기능입니다. 3~10분 길이 영상으로 먼저 써 보세요. 영상이 길면 서버 시간 제한(약 5분)을 넘겨 실패할 수 있고, “빠르게”는 작은 글자나 빠른 장면을 놓칠 수 있습니다.</p>
-      </div>
-      <div id="gHistory" class="card chist" hidden></div>
-      <div id="gStatus" class="status-line"></div>
-      <div id="gCheckResult"></div>
-      <div id="gResult"></div>
-    </section>
-
     <!-- 썸네일 다운로드 -->
     <section id="tab-thumbs" class="panel">
-      <div class="panel-head"><span class="kicker">(06) — THUMBNAILS</span><h2 class="title">썸네일 다운로드</h2><p class="panel-desc">영상마다 실제로 있는 크기만 보여줍니다. 영상 50개당 할당량 1이 사용됩니다.</p></div>
+      <div class="panel-head"><span class="kicker">(05) — THUMBNAILS</span><h2 class="title">썸네일 다운로드</h2><p class="panel-desc">영상마다 실제로 있는 크기만 보여줍니다. 영상 50개당 할당량 1이 사용됩니다.</p></div>
       <div class="card">
         <label class="field">
           <span>영상 목록 <em>한 줄에 하나씩 · 영상 URL, 쇼츠 URL, youtu.be 링크, 영상 ID</em></span>
@@ -430,7 +434,7 @@
 
     <!-- 설정 -->
     <section id="tab-settings" class="panel">
-      <div class="panel-head"><span class="kicker">(07) — SETTINGS</span><h2 class="title">API 키 설정</h2><p class="panel-desc">본인의 YouTube Data API 키를 연결·관리하고, 발급 방법과 할당량 기준을 확인합니다.</p></div>
+      <div class="panel-head"><span class="kicker">(06) — SETTINGS</span><h2 class="title">API 키 설정</h2><p class="panel-desc">본인의 YouTube Data API 키를 연결·관리하고, 발급 방법과 할당량 기준을 확인합니다.</p></div>
       <div class="card">
         <h2>YouTube Data API 키</h2>
         <div class="row keyrow">
@@ -513,6 +517,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261221-08"></script>
+  <script src="app.js?v=20261221-10"></script>
 </body>
 </html>

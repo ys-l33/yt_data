@@ -633,8 +633,8 @@ const titleCol = { key: 'title', label: '제목', type: 'text', cls: 'title', ht
 const channelCol = { key: 'title', label: '채널', type: 'text', cls: 'left', html: r => `<div class="chcell">${r.thumb ? `<img src="${esc(r.thumb)}" alt="" loading="lazy">` : ''}<div><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a><div class="muted">${esc(r.handle)}</div></div></div>` };
 const formatCol = { key: 'format', label: '형식', type: 'text', html: r => `<span class="tag ${r.isLive ? '' : r.isShort ? 'short' : 'long'}" title="${r.shortCheck === '추정' ? '길이·#shorts 기준 추정' : ''}">${esc(r.format)}${r.shortCheck === '추정' ? '*' : ''}</span>` };
 
-// 영상 비교 표 → 영상 AI 분석 탭으로 보내는 버튼 (허용된 계정만, 엑셀에는 넣지 않음)
-const visionCol = { key: 'aiVision', label: 'AI 분석', sortable: false, cls: 'nowrap', html: r => `<button type="button" class="ghost small" data-to-vision="${esc(r.id)}" title="이 영상을 영상 AI 분석 탭에서 분석합니다">AI 분석 →</button>` };
+// 여러 영상 비교 표 → 단일 영상 분석 탭으로 보내는 버튼 (엑셀에는 넣지 않음)
+const singleCol = { key: 'toSingle', label: '자세히', sortable: false, cls: 'nowrap', html: r => `<button type="button" class="ghost small" data-to-single="${esc(r.id)}" title="이 영상을 단일 영상 분석 탭에서 자세히 봅니다">분석 →</button>` };
 
 const videoCols = (withChannel) => [
   titleCol,
@@ -1179,7 +1179,7 @@ async function runVideos() {
       ['구독자 대비 조회율', fmt.pct(vids[0]?.reach)],
     ]) + '<div class="cmp"></div><div class="vtable"></div>';
   compareChart($('.cmp', body), vids, VIDEO_COMPARE, { label: v => v.title, link: v => v.url });
-  renderTable($('.vtable', body), canUseAi() ? [...cols, visionCol] : cols, vids);
+  renderTable($('.vtable', body), [...cols, singleCol], vids);
   if (quotaMsg) quotaNotice('#vStatus', quotaMsg);
   if (vids.length) addRecent('videos', vids.length > 1 ? `${vids[0].title} 외 ${vids.length - 1}개` : vids[0].title);
 }
@@ -1642,7 +1642,7 @@ function topWords(texts, limit = 40) {
 }
 
 async function runComments() {
-  const id = parseVideoId($('#cVideo').value);
+  const id = parseVideoId($('#oVideo').value);
   if (!id) return toast('영상 URL이나 ID를 입력해 주세요.');
   const all = $('#cMax').value === 'all';
   const max = all ? Infinity : +$('#cMax').value, order = $('#cOrder').value;
@@ -1650,6 +1650,7 @@ async function runComments() {
   setStatus('#cStatus', '영상 정보 확인 중…', 'busy');
   const [video] = await fetchVideos([id]);
   if (!video) throw new Error('영상을 찾을 수 없습니다.');
+  setSingleVideo(video);
   // 댓글 100개당 1 유닛이라 댓글이 아주 많은 영상은 전체 수집 전에 확인을 받는다 (댓글 수에는 답글도 포함돼 실제보다 크게 잡힌다)
   const estimate = Math.ceil((video.comments || 0) / 100);
   if (all && estimate > 200 && !confirm(`이 영상은 댓글이 약 ${fmt.num(video.comments)}개라 전체 수집에 할당량이 최대 ${fmt.num(estimate)} 유닛 정도 쓰일 수 있습니다. 계속할까요?`)) {
@@ -1687,7 +1688,7 @@ async function runComments() {
   commentData = { video, comments: comments.slice(0, max), filter: null, order };
   renderComments();
   if (quotaHit) quotaNotice('#cStatus', `댓글 ${fmt.num(comments.length)}개까지만 수집했습니다.`);
-  addRecent('comments', video.title);
+  addRecent('single', video.title);
 }
 
 const filterLabel = f => ({
@@ -1730,8 +1731,8 @@ function renderComments() {
   ];
 
   const body = block($('#cResult'), {
-    title: video.title,
-    sub: `<a href="${esc(video.url)}" target="_blank" rel="noopener">${esc(video.channelTitle)}</a> · 게시 ${esc(csvVal.date(video.publishedAt))} · 길이 ${esc(fmt.dur(video.duration))} · 조회수 ${fmt.num(video.views)} · 좋아요 ${fmt.num(video.likes)} · 전체 댓글 ${fmt.num(video.comments)}개(답글 포함) 중 ${fmt.num(comments.length)}개 수집`,
+    title: `댓글 ${fmt.num(comments.length)}개`,
+    sub: `전체 댓글 ${fmt.num(video.comments)}개(답글 포함) 중 ${fmt.num(comments.length)}개 수집${{ relevance: ' · 인기순', time: ' · 최신순' }[commentData.order] || ''}`,
     actions: [{ label: '엑셀 다운로드', run: () => download(true) }, { label: '전체 다운로드', run: () => download(false) }],
   });
   // 필터를 걸면 첫 버튼이 "필터 결과만" 버튼으로 바뀌고, 옆에 전체 다운로드 버튼이 생긴다
@@ -1975,7 +1976,7 @@ let aiShown = null;
 function applyAccess() {
   const ok = canUseAi();
   document.querySelectorAll('[data-tab="vision"], .ai-only').forEach(el => { el.hidden = !ok; });
-  if (!ok && $('#tab-vision')?.classList.contains('active')) switchTab('home');
+  if (!ok && $('#tab-single .subtabs [data-sub="vision"]')?.classList.contains('active')) showSub('overview');
   if (ok === aiShown) return;
   aiShown = ok;
   if (!ok) aiStop();
@@ -2268,7 +2269,7 @@ function renderHistory() {
 function updateSavedHint() {
   const el = $('#cSavedHint');
   if (!el) return;
-  const id = parseVideoId($('#cVideo').value);
+  const id = parseVideoId($('#oVideo').value);
   const it = id && canUseAi() && hist.items?.find(x => x.video_id === id);
   const showing = commentData.video?.id === id && commentData.comments.some(c => c.ai);
   el.hidden = !it || showing;
@@ -2319,11 +2320,11 @@ async function openSaved(videoId) {
     const video = { ...d.video, publishedAt: new Date(d.video.publishedAt) };
     const comments = d.comments.map(c => ({ ...c, author: '', authorUrl: '', publishedAt: new Date(c.publishedAt) }));
     aiStop();
+    setSingleVideo(video);
     commentData = {
       video, comments, filter: null, order: d.order,
       ai: d.ai && { models: new Set(d.ai.models || []), usage: d.ai.usage || { in: 0, out: 0, krw: 0 }, summary: d.ai.summary || null, groupMap: d.ai.groupMap ? new Map(d.ai.groupMap) : null },
     };
-    $('#cVideo').value = video.url || `https://www.youtube.com/watch?v=${video.id}`;
     if (d.keywords != null) $('#cKeywords').value = d.keywords;
     if (d.order) $('#cOrder').value = d.order;
     renderComments();
@@ -2348,7 +2349,102 @@ async function deleteSaved(videoId) {
   loadHistory();
 }
 
-/* ---------------- (테스트 중) 영상 AI 분석 (Gemini, 서버 경유) ---------------- */
+/* ---------------- 탭: 단일 영상 분석 (지표 · 댓글 분석 · 영상 AI 분석) ---------------- */
+
+// 링크 칸 하나를 댓글 분석과 영상 AI 분석이 같이 쓴다. 지금 보고 있는 영상은 singleVideo.
+let singleVideo = null;
+
+function showSub(name) {
+  if (name === 'vision' && !canUseAi()) name = 'overview';
+  document.querySelectorAll('#tab-single .subtabs [data-sub]').forEach(b => {
+    const on = b.dataset.sub === name;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  document.querySelectorAll('#tab-single [data-subpanel]').forEach(p => p.classList.toggle('active', p.dataset.subpanel === name));
+}
+
+// 다른 영상으로 바뀌면 이전 영상의 댓글·AI 결과는 지운다. 같은 영상이면 그대로 둔다.
+function setSingleVideo(video) {
+  const id = video.id;
+  if (commentData.video && commentData.video.id !== id) {
+    aiStop();
+    commentData = { video: null, comments: [] };
+    $('#cResult').innerHTML = '';
+    setStatus('#cStatus', '');
+  }
+  if (vision.video && vision.video.id !== id) {
+    vision.ctrl?.abort();
+    Object.assign(vision, { video: null, result: null });
+    $('#gResult').innerHTML = '';
+    $('#gCheckResult').innerHTML = '';
+    setStatus('#gStatus', '');
+  }
+  // 구독자 수까지 불러온 정보가 있으면 덜 자세한 정보로 덮어쓰지 않는다
+  if (!(singleVideo?.id === id && singleVideo.subs != null && video.subs == null)) singleVideo = video;
+  if (parseVideoId($('#oVideo').value) !== id) $('#oVideo').value = `https://www.youtube.com/watch?v=${id}`;
+  renderSingle();
+  updateSavedHint();
+  updateVisionHint();
+}
+
+function renderSingle() {
+  const v = singleVideo;
+  if (!v) {
+    $('#oHead').innerHTML = '';
+    $('#oOverview').innerHTML = '<p class="empty-note">위에 영상 링크를 넣고 “불러오기”를 누르면 영상 지표가 나옵니다. 댓글 분석이나 영상 AI 분석 탭에서 바로 시작해도 됩니다.</p>';
+    return;
+  }
+  const thumb = v.thumbs?.medium?.url || v.thumbs?.high?.url || v.thumb;
+  $('#oHead').innerHTML = `<div class="ohead">
+    ${thumb ? `<a href="${esc(v.url)}" target="_blank" rel="noopener" class="ohead-thumb"><img src="${esc(thumb)}" alt=""></a>` : ''}
+    <div class="ohead-main">
+      <h3><a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.title)}</a></h3>
+      <p class="muted"><a href="https://www.youtube.com/channel/${esc(v.channelId)}" target="_blank" rel="noopener">${esc(v.channelTitle)}</a>${v.subs != null ? ` · 구독자 ${fmt.compact(v.subs)}` : ''} · 게시 ${esc(csvVal.date(v.publishedAt))} · 길이 ${esc(v.isLive ? '라이브' : fmt.durKo(v.duration))}${v.format ? ` · ${esc(v.format)}` : ''}</p>
+    </div>
+  </div>`;
+  const body = block($('#oOverview'), {
+    title: '지표',
+    sub: '불러온 시점 기준',
+    actions: [{ label: '엑셀 다운로드', run: () => downloadTable('영상분석', '영상', [...videoCols(true), ...videoCsvExtra], [singleVideo]) }],
+  });
+  const er = v.views ? ((v.likes || 0) + (v.comments || 0)) / v.views : null;
+  body.innerHTML = statCards([
+    ['조회수', fmt.compact(v.views), fmt.num(v.views)],
+    ['좋아요', fmt.compact(v.likes), fmt.num(v.likes)],
+    ['댓글', fmt.compact(v.comments), fmt.num(v.comments)],
+    ['참여율', fmt.pct(v.er ?? er), '(좋아요+댓글) ÷ 조회수'],
+    ['일평균 조회수', fmt.num(v.viewsPerDay)],
+    ['구독자 대비 조회율', fmt.pct(v.reach), v.subs == null ? '“불러오기”를 누르면 계산됩니다' : ''],
+  ]) + `<div class="odesc">
+    <h4>영상 설명</h4>
+    ${v.description ? `<p>${esc(v.description).replace(/\n/g, '<br>')}</p>` : '<p class="muted">설명이 없습니다.</p>'}
+    ${v.tags ? `<h4>태그</h4><p class="otags">${v.tags.split(', ').map(t => `<span class="tag">${esc(t)}</span>`).join('')}</p>` : ''}
+  </div>`;
+}
+
+async function runSingle() {
+  const id = parseVideoId($('#oVideo').value);
+  if (!id) return toast('영상 URL이나 ID를 입력해 주세요.');
+  setStatus('#oStatus', '영상 정보 확인 중…', 'busy');
+  const [video] = await fetchVideos([id]);
+  if (!video) throw new Error('영상을 찾을 수 없습니다. 비공개이거나 삭제된 영상일 수 있습니다.');
+  try { await attachChannelStats([video]); } catch (e) { if (!isQuotaError(e)) throw e; }
+  setSingleVideo(video);
+  addRecent('single', video.title);
+}
+
+// 여러 영상 비교 표에서 영상 하나를 단일 영상 분석 탭으로 보낸다
+function goSingle(id) {
+  switchTab('single');
+  window.scrollTo({ top: 0 });
+  if (singleVideo?.id === id) return;
+  $('#oVideo').value = `https://www.youtube.com/watch?v=${id}`;
+  showSub('overview');
+  run($('#oRun'), '#oStatus', runSingle);
+}
+
+/* ---------------- (Beta) 영상 AI 분석 (Gemini, 서버 경유) ---------------- */
 const vision = { video: null, result: null, ctrl: null, timer: null };
 
 function timeLink(t, id) {
@@ -2368,7 +2464,7 @@ function visionBusy(on) {
 }
 
 async function checkVision() {
-  const id = parseVideoId($('#gVideo').value);
+  const id = parseVideoId($('#oVideo').value);
   const el = $('#gCheckResult');
   $('#gCheck').disabled = true;
   const t0 = Date.now();
@@ -2392,7 +2488,7 @@ async function checkVision() {
 
 async function runVision() {
   if (vision.ctrl) { vision.ctrl.abort(); return; }
-  const id = parseVideoId($('#gVideo').value);
+  const id = parseVideoId($('#oVideo').value);
   if (!id) return toast('영상 URL이나 ID를 입력해 주세요.');
   const ctrl = new AbortController();
   vision.ctrl = ctrl;
@@ -2402,6 +2498,8 @@ async function runVision() {
     setStatus('#gStatus', '영상 정보 확인 중…', 'busy');
     const [video] = await fetchVideos([id]);
     if (!video) throw new Error('영상을 찾을 수 없습니다.');
+    vision.video = null;
+    setSingleVideo(video);
     vision.video = video;
     vision.result = null;
     renderVision();
@@ -2413,7 +2511,7 @@ async function runVision() {
     if (r.model) store('gemini_model', r.model);
     const doneMsg = `영상 분석 완료 · ${elapsedKo(Math.round(r.ms / 1000))} 걸림`;
     setStatus('#gStatus', doneMsg, 'ok');
-    addRecent('vision', video.title);
+    addRecent('single', video.title);
     saveVision().then(res => { if (vision.video?.id === video.id && !vision.ctrl) setStatus('#gStatus', `${doneMsg} ${res.ok ? '· 내 계정에 저장했습니다.' : res.error ? `· ${res.error}` : ''}`, 'ok'); });
   } catch (e) {
     setStatus('#gStatus', e.name === 'AbortError' ? '중지했습니다.' : e.message, e.name === 'AbortError' ? 'stopped' : 'error');
@@ -2429,21 +2527,17 @@ function renderVision() {
   const v = vision.video, r = vision.result, d = r?.data;
   if (!v) { $('#gResult').innerHTML = ''; return; }
   const body = block($('#gResult'), {
-    title: v.title,
-    sub: `<a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.channelTitle)}</a> · 게시 ${esc(csvVal.date(v.publishedAt))} · 길이 ${esc(fmt.durKo(v.duration))}`,
+    title: '영상 AI 분석 결과',
+    sub: `Gemini가 영상의 화면과 소리를 보고 정리한 내용${r?.detail === 'high' ? ' · 자세히' : r ? ' · 빠르게' : ''}`,
     actions: d ? [{ label: '엑셀 다운로드', run: downloadVision }] : [],
   });
   if (!d) { body.innerHTML = vision.ctrl ? '<p class="muted">분석이 끝나면 여기에 결과가 나옵니다. 영상 길이에 따라 1~5분 정도 걸릴 수 있습니다.</p>' : ''; return; }
   const T = t => timeLink(t, v.id);
   const arr = x => (Array.isArray(x) ? x : []);
-  const er = v.views ? ((v.likes || 0) + (v.comments || 0)) / v.views : null;
-  const stats = `<div class="vstats">${[['조회수', fmt.compact(v.views)], ['좋아요', fmt.compact(v.likes)], ['댓글', fmt.compact(v.comments)], ['참여율', fmt.pct(er)]]
-    .map(([k, x]) => `<span><em>${k}</em><b>${esc(x ?? '-')}</b></span>`).join('')}<span class="muted vstats-note">분석 시점 기준</span></div>`;
   const list = (items, f) => (arr(items).length ? `<ul class="vlist">${arr(items).map(f).join('')}</ul>` : '<p class="muted">-</p>');
   const sp = d.sponsorship || {};
   body.innerHTML = `
     <div class="cvid vbody">
-      ${stats}
       <p class="ai-summary">${esc(d.overview)}</p>
       <div class="vid-meta">
         ${d.video_type ? `<span><b>유형</b>${esc(d.video_type)}</span>` : ''}
@@ -2512,7 +2606,7 @@ function renderVisionHistory() {
 function updateVisionHint() {
   const el = $('#gSavedHint');
   if (!el) return;
-  const id = parseVideoId($('#gVideo').value);
+  const id = parseVideoId($('#oVideo').value);
   const it = id && canUseAi() && vHist.items?.find(x => x.video_id === id);
   el.hidden = !it || (vision.video?.id === id && !!vision.result);
   if (el.hidden) return;
@@ -2540,9 +2634,10 @@ async function openVision(videoId) {
   try {
     const { item } = await api(`vision-history?video=${encodeURIComponent(videoId)}`);
     const d = item.data;
-    vision.video = { ...d.video, publishedAt: new Date(d.video.publishedAt) };
+    const sv = { ...d.video, publishedAt: new Date(d.video.publishedAt) };
+    setSingleVideo(sv);
+    vision.video = sv;
     vision.result = d.result;
-    $('#gVideo').value = vision.video.url || `https://www.youtube.com/watch?v=${videoId}`;
     if (d.result?.detail) $('#gDetail').value = d.result.detail;
     renderVision();
     updateVisionHint();
@@ -2563,23 +2658,6 @@ async function deleteVision(videoId) {
     toast(e.message);
   }
   loadVisionHistory();
-}
-
-// 다른 탭(영상 비교·분석)에서 영상 하나를 영상 AI 분석 탭으로 보낸다.
-// 저장된 분석이 있으면 바로 불러오고, 없으면 링크만 채워 둔다(비용이 들므로 자동으로 시작하지 않는다).
-function goVision(id) {
-  if (!canUseAi()) return;
-  if (vision.ctrl) { switchTab('vision'); return toast('영상 분석이 진행 중입니다. 끝난 뒤 다시 눌러 주세요.'); }
-  switchTab('vision');
-  window.scrollTo({ top: 0 });
-  $('#gVideo').value = `https://www.youtube.com/watch?v=${id}`;
-  if (vision.video?.id === id && vision.result) return;
-  if (vHist.items?.some(x => x.video_id === id)) return openVision(id);
-  vision.video = null; vision.result = null;
-  $('#gResult').innerHTML = ''; $('#gCheckResult').innerHTML = '';
-  updateVisionHint();
-  setStatus('#gStatus', '영상을 넣었습니다. “영상 분석하기”를 누르면 분석을 시작합니다.', '');
-  $('#gRun').focus();
 }
 
 function downloadVision() {
@@ -3054,7 +3132,7 @@ async function loadWeather() {
  * 다시 실행은 하지 않는다 (할당량이 쓰이므로 직접 누르게 한다).
  */
 const RECENT_MAX = 8;
-const TAB_NAMES = { channels: '채널 비교·분석', videos: '영상 비교·분석', search: '키워드 검색', comments: '댓글 분석', vision: '영상 AI 분석', thumbs: '썸네일' };
+const TAB_NAMES = { channels: '채널 비교·분석', single: '단일 영상 분석', videos: '여러 영상 비교', search: '키워드 검색', comments: '단일 영상 분석', vision: '단일 영상 분석', thumbs: '썸네일' };
 
 function loadRecent() {
   try { return JSON.parse(store('yt_recent') || '[]'); } catch { return []; }
@@ -3077,6 +3155,11 @@ function addRecent(tab, label) {
 }
 
 function restoreRecent(item) {
+  // 예전 탭(댓글 분석, 영상 AI 분석) 기록은 단일 영상 분석으로 연다
+  if (item.tab === 'comments' || item.tab === 'vision') {
+    const v = item.values.cVideo || item.values.gVideo || '';
+    item = { ...item, tab: 'single', values: { ...item.values, oVideo: v } };
+  }
   resetPanel(item.tab);
   for (const [id, v] of Object.entries(item.values)) {
     const el = document.getElementById(id);
@@ -3085,7 +3168,7 @@ function restoreRecent(item) {
   }
   if (item.tab === 'search') updateSearchCost();
   if (item.tab === 'channels') { syncChTypeInfo(); syncChScope(); }
-  if (item.tab === 'comments') updateSavedHint();
+  if (item.tab === 'single') { updateSavedHint(); updateVisionHint(); }
   switchTab(item.tab);
   window.scrollTo({ top: 0 });
   toast('그때 입력한 내용을 채웠습니다. 실행 버튼을 눌러 주세요.');
@@ -3164,8 +3247,7 @@ const PANEL_RESULTS = {
   channels: ['#chResult', '#chDetail'],
   videos: ['#vResult'],
   search: ['#sResult'],
-  comments: ['#cResult'],
-  vision: ['#gResult', '#gCheckResult'],
+  single: ['#oHead', '#oOverview', '#cResult', '#gResult', '#gCheckResult'],
   thumbs: ['#tResult'],
 };
 
@@ -3189,8 +3271,14 @@ function resetPanel(name) {
   }
   if (name === 'videos') videoResults = [];
   if (name === 'search') { searchSession = null; searchResults = []; updateSearchCost(); }
-  if (name === 'vision') { vision.ctrl?.abort(); Object.assign(vision, { video: null, result: null, ctrl: null, timer: null }); setTimeout(updateVisionHint); }
-  if (name === 'comments') { aiStop(); commentData = { video: null, comments: [] }; setTimeout(updateSavedHint); }
+  if (name === 'single') {
+    vision.ctrl?.abort(); Object.assign(vision, { video: null, result: null, ctrl: null, timer: null });
+    aiStop(); commentData = { video: null, comments: [] };
+    singleVideo = null;
+    renderSingle();
+    showSub('overview');
+    setTimeout(() => { updateVisionHint(); updateSavedHint(); });
+  }
   if (name === 'thumbs') thumbResults = [];
 }
 
@@ -3219,8 +3307,8 @@ function init() {
   $('#chType').onchange = syncChTypeInfo;
   $('#vRun').onclick = () => run($('#vRun'), '#vStatus', runVideos);
   $('#vResult').addEventListener('click', e => {
-    const b = e.target.closest('[data-to-vision]');
-    if (b) goVision(b.dataset.toVision);
+    const b = e.target.closest('[data-to-single]');
+    if (b) goSingle(b.dataset.toSingle);
   });
   $('#trRun').onclick = () => run($('#trRun'), '#trStatus', runTrending);
   $('#sRun').onclick = () => run($('#sRun'), '#sStatus', runSearch);
@@ -3229,18 +3317,19 @@ function init() {
   ['#sQuery', '#sExTitle', '#sExDesc', '#sExTags', '#sExChannel'].forEach(s => {
     $(s).onkeydown = e => { if (e.key === 'Enter') $('#sRun').click(); };
   });
-  $('#cVideo').onkeydown = e => { if (e.key === 'Enter') $('#cRun').click(); };
-  $('#gVideo').onkeydown = e => { if (e.key === 'Enter') $('#gRun').click(); };
-  $('#gVideo').addEventListener('input', updateVisionHint);
-  $('#tab-vision').addEventListener('click', e => {
+  $('#oRun').onclick = () => run($('#oRun'), '#oStatus', runSingle);
+  $('#oVideo').onkeydown = e => { if (e.key === 'Enter') $('#oRun').click(); };
+  $('#oVideo').addEventListener('input', () => { updateVisionHint(); updateSavedHint(); });
+  $('#tab-single .subtabs').onclick = e => { const b = e.target.closest('[data-sub]'); if (b) showSub(b.dataset.sub); };
+  renderSingle();
+  $('#tab-single').addEventListener('click', e => {
     const o = e.target.closest('[data-vopen]'), d = e.target.closest('[data-vdel]');
     if (o) openVision(o.dataset.vopen);
     if (d) deleteVision(d.dataset.vdel);
   });
   $('#gRun').onclick = () => runVision();
   $('#gCheck').onclick = () => checkVision();
-  $('#cVideo').addEventListener('input', updateSavedHint);
-  $('#tab-comments').addEventListener('click', e => {
+  $('#tab-single').addEventListener('click', e => {
     const o = e.target.closest('[data-hopen]'), d = e.target.closest('[data-hdel]');
     if (o) openSaved(o.dataset.hopen);
     if (d) deleteSaved(d.dataset.hdel);
@@ -3265,8 +3354,7 @@ function init() {
     channels: initPicker($('#tab-channels .picker'), { type: 'channel', target: '#chInput', toUrl: id => `https://www.youtube.com/channel/${id}` }),
     videos: initPicker($('#tab-videos .picker'), { type: 'video', target: '#vInput', toUrl: id => `https://www.youtube.com/watch?v=${id}` }),
     thumbs: initPicker($('#tab-thumbs .picker'), { type: 'video', target: '#tInput', toUrl: id => `https://www.youtube.com/watch?v=${id}` }),
-    comments: initPicker($('#tab-comments .picker'), { type: 'video', target: '#cVideo', toUrl: id => `https://www.youtube.com/watch?v=${id}`, single: true }),
-    vision: initPicker($('#tab-vision .picker'), { type: 'video', target: '#gVideo', toUrl: id => `https://www.youtube.com/watch?v=${id}`, single: true }),
+    single: initPicker($('#tab-single .picker'), { type: 'video', target: '#oVideo', toUrl: id => `https://www.youtube.com/watch?v=${id}`, single: true }),
   };
   window.addEventListener('panelreset', e => pickers[e.detail]?.reset());
   // 탭을 오가도 결과는 남겨 두고, 지우고 싶을 때만 "새로 시작"으로 그 탭을 처음 상태로 돌린다

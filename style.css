@@ -734,7 +734,7 @@ select:disabled { cursor: default; }
 .vt-sep { margin: 0 6px; color: var(--ink-2); }
 .tlink:hover { text-decoration: underline; }
 .cvid.vbody { border: 0; padding: 0; margin: 4px 0 0; background: none; }
-#tab-vision #gDetail { min-width: 180px; }
+#gDetail { min-width: 180px; }
 
 /* 영상 AI 분석: 장단점 카드의 시각, 핵심 발언 카드 */
 .op-time { margin-top: 4px; }
@@ -758,3 +758,39 @@ select:disabled { cursor: default; }
 .tabs .beta { align-self: center; margin-left: 0; line-height: 1.4; position: relative; top: -1px; }
 .beta { line-height: 1.4; }
 .feature strong .beta { vertical-align: 3px; }
+
+/* 단일 영상 분석: 영상 머리 카드 + 안쪽 탭 */
+.ohead { display: flex; gap: 16px; align-items: center; margin: 4px 0 18px; padding: 14px 16px; background: var(--paper-hi); border: 1px solid var(--rule); }
+.ohead-thumb { flex: 0 0 auto; line-height: 0; }
+.ohead-thumb img { width: 168px; aspect-ratio: 16 / 9; object-fit: cover; border: 1px solid var(--rule); }
+.ohead-main { min-width: 0; }
+.ohead h3 { margin: 0 0 6px; font-family: var(--f-title); font-size: 19px; line-height: 1.35; word-break: keep-all; }
+.ohead h3 a { color: var(--ink); text-decoration: none; }
+.ohead h3 a:hover { text-decoration: underline; }
+.ohead p { margin: 0; }
+.ohead p a { color: var(--ink-2); }
+
+.subtabs { display: flex; gap: 0; margin: 6px 0 18px; border-bottom: 1px solid var(--ink); flex-wrap: wrap; }
+.subtabs button {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 10px 18px 9px; margin-bottom: -1px; border: 1px solid transparent; border-bottom: 0;
+  background: transparent; color: var(--ink-2); cursor: pointer;
+  font: 600 14px/1.2 var(--f-body);
+}
+.subtabs button:hover { color: var(--ink); background: var(--tint); }
+.subtabs button.active { color: var(--ink); background: var(--paper-hi); border-color: var(--ink); border-bottom: 1px solid var(--paper-hi); }
+.subtabs .beta { margin-left: 0; }
+.subpanel { display: none; }
+.subpanel.active { display: block; }
+.subpanel > .saved-hint { margin: 0 0 12px; }
+
+.odesc { margin-top: 18px; }
+.odesc h4 { margin: 14px 0 6px; font-family: var(--f-title); font-size: 15px; }
+.odesc p { margin: 0; font-size: 13.5px; line-height: 1.65; word-break: keep-all; overflow-wrap: anywhere; max-height: 260px; overflow: auto; }
+.otags { display: flex; flex-wrap: wrap; gap: 6px; }
+
+@media (max-width: 640px) {
+  .ohead { flex-direction: column; align-items: flex-start; }
+  .ohead-thumb img { width: 100%; }
+  .subtabs button { flex: 1; justify-content: center; padding: 10px 8px 9px; font-size: 13px; }
+}

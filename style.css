@@ -443,7 +443,7 @@ table.data th.del, table.data td.del { width: 1%; padding-left: 12px; padding-ri
 .compare { margin-bottom: 20px; padding: 14px 16px 12px; border: 1px solid var(--rule); background: var(--paper-hi); }
 .compare-head { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 12px; }
 .compare-head strong { font-family: var(--f-title); font-size: 15px; }
-.compare-head select { padding: 5px 36px 5px 9px; }
+.compare-head select { padding: 5px 48px 5px 10px; }
 .compare-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
 .compare-bars li { display: grid; grid-template-columns: minmax(120px, 240px) 1fr auto; align-items: center; gap: 12px; }
 .compare-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; text-decoration: none; font-size: 13px; }
@@ -679,7 +679,7 @@ table.data th.sel, table.data td.sel { width: 1%; padding: 0 2px 0 10px; cursor:
 /* 드롭다운: 브라우저 기본 모양 대신 사이트 스타일 (화살표·테두리·호버) */
 select {
   -webkit-appearance: none; appearance: none;
-  padding-right: 36px; cursor: pointer;
+  padding-right: 48px; cursor: pointer;
   background-color: var(--paper-hi);
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%230E3B23' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),

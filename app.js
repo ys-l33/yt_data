@@ -69,6 +69,7 @@ async function flushQuota() {
 }
 // 창을 닫기 직전에 남은 사용량을 보낸다
 addEventListener('pagehide', () => {
+  if (recentAcct.timer) { clearTimeout(recentAcct.timer); recentAcct.timer = null; navigator.sendBeacon('/api/recent', new Blob([JSON.stringify({ items: recentAcct.items })], { type: 'application/json' })); }
   if (!acctQuota.pending || !currentUser) return;
   navigator.sendBeacon('/api/quota', new Blob([JSON.stringify({ day: acctQuota.day, add: acctQuota.pending })], { type: 'application/json' }));
   acctQuota.pending = 0;
@@ -1886,6 +1887,8 @@ function showLogin(msg = '') {
   const wasOpen = !$('#loginGate').hidden;
   currentUser = null;
   acctQuota.on = false;
+  clearTimeout(recentAcct.timer);
+  Object.assign(recentAcct, { on: false, items: [] });
   renderStatus();
   $('#loginGate').hidden = false;
   if (!wasOpen && !$('#loginButton').firstChild) renderGoogleButton();
@@ -1962,6 +1965,7 @@ function renderAccount() {
   loadHistory();
   loadVisionHistory();
   loadQuota();
+  loadRecentAccount();
   const el = $('#accountInfo');
   if (!el) return;
   el.innerHTML = currentUser
@@ -1984,7 +1988,7 @@ function applyAccess() {
 }
 
 async function logout() {
-  await flushQuota();
+  await Promise.all([flushQuota(), flushRecent()]);
   try { await api('logout', {}); } catch { /* 쿠키만 지우면 되므로 무시 */ }
   window.google?.accounts?.id?.disableAutoSelect?.();
   showLogin('로그아웃했습니다.');
@@ -3128,14 +3132,57 @@ async function loadWeather() {
 }
 
 /* ---------------- 홈 · 최근 작업 ----------------
- * 분석을 실행할 때마다 그 탭의 입력값을 통째로 저장해 두고(이 브라우저에만), 홈에서 누르면 다시 채워 준다.
+ * 분석을 실행할 때마다 그 탭의 입력값을 통째로 저장해 두고(로그인한 계정에, 서버에 못 닿으면 이 브라우저에), 홈에서 누르면 다시 채워 준다.
  * 다시 실행은 하지 않는다 (할당량이 쓰이므로 직접 누르게 한다).
  */
 const RECENT_MAX = 8;
 const TAB_NAMES = { channels: '채널 비교·분석', single: '단일 영상 분석', videos: '여러 영상 비교', search: '키워드 검색', comments: '단일 영상 분석', vision: '단일 영상 분석', thumbs: '썸네일' };
 
-function loadRecent() {
+// on이면 계정(서버)에 저장된 목록을 쓴다. 서버에 못 닿으면 예전처럼 브라우저에 저장한다.
+const recentAcct = { on: false, items: [], timer: null };
+
+function localRecent() {
   try { return JSON.parse(store('yt_recent') || '[]'); } catch { return []; }
+}
+
+function loadRecent() {
+  return recentAcct.on ? recentAcct.items.map(r => ({ ...r })) : localRecent();
+}
+
+function saveRecent(list) {
+  list = list.slice(0, RECENT_MAX);
+  if (!recentAcct.on) { store('yt_recent', list.length ? JSON.stringify(list) : null); return; }
+  recentAcct.items = list;
+  clearTimeout(recentAcct.timer);
+  recentAcct.timer = setTimeout(flushRecent, 400);
+}
+
+function flushRecent() {
+  if (!recentAcct.timer) return Promise.resolve();
+  clearTimeout(recentAcct.timer);
+  recentAcct.timer = null;
+  return api('recent', { items: recentAcct.items }).catch(e => console.warn('최근 작업 저장 실패', e.message));
+}
+
+// 로그인하면 계정의 목록을 불러온다. 이 브라우저에만 있던 기록은 처음 한 번 계정으로 옮긴다.
+async function loadRecentAccount() {
+  recentAcct.on = false;
+  if (!currentUser) return renderRecent();
+  try {
+    const { items } = await api('recent');
+    recentAcct.items = Array.isArray(items) ? items : [];
+    recentAcct.on = true;
+    const local = localRecent();
+    if (local.length) {
+      const seen = new Set(recentAcct.items.map(r => JSON.stringify([r.tab, r.values])));
+      const merged = [...recentAcct.items, ...local.filter(r => !seen.has(JSON.stringify([r.tab, r.values])))].sort((a, b) => b.at - a.at);
+      saveRecent(merged);
+      store('yt_recent', null);
+    }
+  } catch {
+    recentAcct.on = false;
+  }
+  renderRecent();
 }
 
 function snapshotPanel(name) {
@@ -3151,7 +3198,7 @@ function addRecent(tab, label) {
   const key = JSON.stringify([tab, values]);
   const list = loadRecent().filter(r => JSON.stringify([r.tab, r.values]) !== key);
   list.unshift({ tab, label: String(label || '').slice(0, 80), values, at: Date.now() });
-  store('yt_recent', JSON.stringify(list.slice(0, RECENT_MAX)));
+  saveRecent(list);
 }
 
 function restoreRecent(item) {
@@ -3222,7 +3269,7 @@ function initHome() {
     const list = loadRecent();
     if (del) {
       list.splice(+del.dataset.del, 1);
-      store('yt_recent', JSON.stringify(list));
+      saveRecent(list);
       return renderRecent();
     }
     const item = e.target.closest('.recent-item');
@@ -3230,7 +3277,7 @@ function initHome() {
   };
   $('#recentClear').onclick = () => {
     if (!confirm('최근 작업 기록을 모두 지울까요?')) return;
-    store('yt_recent', null);
+    saveRecent([]);
     renderRecent();
   };
   $('#homeLink').onclick = e => {

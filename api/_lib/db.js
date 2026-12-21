@@ -25,6 +25,11 @@ const TABLES = {
       data jsonb NOT NULL,
       PRIMARY KEY (email, video_id)
     )`,
+  yt_recent: `CREATE TABLE IF NOT EXISTS yt_recent (
+      email text PRIMARY KEY,
+      items jsonb NOT NULL DEFAULT '[]'::jsonb,
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )`,
   yt_quota: `CREATE TABLE IF NOT EXISTS yt_quota (
       email text NOT NULL,
       day text NOT NULL,

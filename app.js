@@ -1970,6 +1970,8 @@ function renderAccount() {
 let aiShown = null;
 function applyAccess() {
   const ok = canUseAi();
+  document.querySelectorAll('[data-tab="vision"]').forEach(el => { el.hidden = !ok; });
+  if (!ok && $('#tab-vision')?.classList.contains('active')) switchTab('home');
   if (ok === aiShown) return;
   aiShown = ok;
   if (!ok) aiStop();
@@ -2340,6 +2342,140 @@ async function deleteSaved(videoId) {
     toast(e.message);
   }
   loadHistory();
+}
+
+/* ---------------- (테스트 중) 영상 AI 분석 (Gemini, 서버 경유) ---------------- */
+const vision = { video: null, result: null, ctrl: null, timer: null };
+
+function timeLink(t, id) {
+  const parts = String(t || '').trim().split(':').map(Number);
+  if (!parts.length || parts.some(isNaN)) return esc(t);
+  const secs = parts.reduce((a, b) => a * 60 + b, 0);
+  return `<a class="tlink" href="https://www.youtube.com/watch?v=${esc(id)}&t=${secs}s" target="_blank" rel="noopener">${esc(t)}</a>`;
+}
+
+const elapsedKo = s => (s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`);
+
+function visionBusy(on) {
+  $('#gRun').textContent = on ? '중지' : '영상 분석하기';
+  $('#gRun').classList.toggle('ghost', on);
+  $('#gRun').classList.toggle('primary', !on);
+  $('#gCheck').disabled = on;
+}
+
+async function checkVision() {
+  const id = parseVideoId($('#gVideo').value);
+  const el = $('#gCheckResult');
+  $('#gCheck').disabled = true;
+  const t0 = Date.now();
+  const tick = setInterval(() => setStatus('#gStatus', `연결 점검 중… ${Math.round((Date.now() - t0) / 1000)}초 (키 → 모델 → 텍스트 → 유튜브 영상 순서로 확인합니다)`, 'busy'), 1000);
+  setStatus('#gStatus', '연결 점검 중…', 'busy');
+  try {
+    const { steps } = await api('gemini', { action: 'check', videoId: id || undefined });
+    const ok = steps.every(s => s.ok);
+    setStatus('#gStatus', ok ? '연결 점검 완료 · 모두 정상입니다.' : '연결 점검 완료 · 실패한 단계가 있습니다. 아래 내용을 확인해 주세요.', ok ? 'ok' : 'error');
+    el.innerHTML = `<div class="card vcheck"><h4>Gemini 연결 점검 결과</h4><ol>${steps.map(s => `
+      <li class="${s.ok ? 'ok' : 'fail'}"><span class="vc-mark">${s.ok ? '✓' : '✕'}</span><div><b>${esc(s.name)}</b>${s.ms != null ? ` <span class="muted">${(s.ms / 1000).toFixed(1)}초</span>` : ''}<div class="vc-detail">${esc(s.detail)}</div></div></li>`).join('')}</ol>
+      <p class="muted">실패한 단계의 문구를 그대로 복사해 전달해 주시면 원인을 찾는 데 도움이 됩니다.</p></div>`;
+  } catch (e) {
+    setStatus('#gStatus', e.message, 'error');
+  } finally {
+    clearInterval(tick);
+    $('#gCheck').disabled = false;
+  }
+}
+
+async function runVision() {
+  if (vision.ctrl) { vision.ctrl.abort(); return; }
+  const id = parseVideoId($('#gVideo').value);
+  if (!id) return toast('영상 URL이나 ID를 입력해 주세요.');
+  const ctrl = new AbortController();
+  vision.ctrl = ctrl;
+  visionBusy(true);
+  const t0 = Date.now();
+  try {
+    setStatus('#gStatus', '영상 정보 확인 중…', 'busy');
+    const [video] = await fetchVideos([id]);
+    if (!video) throw new Error('영상을 찾을 수 없습니다.');
+    vision.video = video;
+    vision.result = null;
+    renderVision();
+    const tick = () => setStatus('#gStatus', `Gemini가 영상을 보고 듣는 중… ${elapsedKo(Math.round((Date.now() - t0) / 1000))} 경과 (영상 길이 ${fmt.durKo(video.duration)})`, 'busy');
+    tick();
+    vision.timer = setInterval(tick, 1000);
+    const r = await api('gemini', { videoId: id, title: video.title, detail: $('#gDetail').value }, { signal: ctrl.signal });
+    vision.result = { ...r, detail: $('#gDetail').value };
+    setStatus('#gStatus', `영상 분석 완료 · ${elapsedKo(Math.round(r.ms / 1000))} 걸림`, 'ok');
+    addRecent('vision', video.title);
+  } catch (e) {
+    setStatus('#gStatus', e.name === 'AbortError' ? '중지했습니다.' : e.message, e.name === 'AbortError' ? 'stopped' : 'error');
+  } finally {
+    clearInterval(vision.timer);
+    vision.ctrl = null;
+    visionBusy(false);
+    renderVision();
+  }
+}
+
+function renderVision() {
+  const v = vision.video, r = vision.result, d = r?.data;
+  if (!v) { $('#gResult').innerHTML = ''; return; }
+  const body = block($('#gResult'), {
+    title: v.title,
+    sub: `<a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.channelTitle)}</a> · 게시 ${esc(csvVal.date(v.publishedAt))} · 길이 ${esc(fmt.dur(v.duration))} · 조회수 ${fmt.num(v.views)}`,
+    actions: d ? [{ label: '엑셀 다운로드', run: downloadVision }] : [],
+  });
+  if (!d) { body.innerHTML = vision.ctrl ? '<p class="muted">분석이 끝나면 여기에 결과가 나옵니다. 영상 길이에 따라 1~5분 정도 걸릴 수 있습니다.</p>' : ''; return; }
+  const T = t => timeLink(t, v.id);
+  const arr = x => (Array.isArray(x) ? x : []);
+  const list = (items, f) => (arr(items).length ? `<ul class="vlist">${arr(items).map(f).join('')}</ul>` : '<p class="muted">-</p>');
+  const sp = d.sponsorship || {};
+  body.innerHTML = `
+    <div class="cvid vbody">
+      <p class="ai-summary">${esc(d.overview)}</p>
+      <div class="vid-meta">
+        ${d.video_type ? `<span><b>유형</b>${esc(d.video_type)}</span>` : ''}
+        ${d.tone ? `<span><b>태도</b>${esc(d.tone)}</span>` : ''}
+        ${arr(d.products).length ? `<span><b>제품</b>${arr(d.products).map(p => esc([p.brand, p.name].filter(Boolean).join(' '))).join(', ')}</span>` : ''}
+      </div>
+      <h4>구간별 내용</h4>
+      <div class="tablewrap"><table class="data vid-seg"><thead><tr><th>구간</th><th>제목</th><th>내용</th></tr></thead>
+        <tbody>${arr(d.segments).map(s => `<tr><td class="nowrap">${T(s.start)} – ${esc(s.end)}</td><td><b>${esc(s.title)}</b></td><td class="text">${esc(s.summary)}</td></tr>`).join('')}</tbody></table></div>
+      <div class="two-col ai-sw">
+        <div class="op op-pos"><h4><span class="dot s-pos"></span>리뷰어가 말한 장점</h4>${list(d.reviewer_pros, x => `<li>${T(x.time)}<span>${esc(x.point)}</span></li>`)}</div>
+        <div class="op op-neg"><h4><span class="dot s-neg"></span>리뷰어가 말한 단점</h4>${list(d.reviewer_cons, x => `<li>${T(x.time)}<span>${esc(x.point)}</span></li>`)}</div>
+      </div>
+      <div class="two-col ai-sw">
+        <div><h4>핵심 발언</h4>${list(d.key_quotes, x => `<li>${T(x.time)}<q>${esc(x.quote)}</q></li>`)}</div>
+        <div><h4>화면 속 글자</h4>${list(d.on_screen_text, x => `<li>${T(x.time)}<span>${esc(x.text)}</span></li>`)}</div>
+      </div>
+      <div class="ai-ad">
+        <h4>영상 속 협찬 표기 <span class="sent s-${sp.disclosed ? 'mix' : 'neu'}">${sp.disclosed ? '있음' : '찾지 못함'}</span></h4>
+        ${list(sp.evidence, x => `<li>${T(x.time)}<span>[${esc(x.kind)}] ${esc(x.text)}</span></li>`)}
+      </div>
+      <p class="muted ai-foot">분석 모델: ${esc(r.model)} · ${r.detail === 'high' ? '자세히' : '빠르게'} · 시각을 누르면 유튜브에서 그 장면부터 재생됩니다. AI가 놓치거나 잘못 볼 수 있으니 중요한 내용은 영상에서 확인해 주세요.</p>
+    </div>`;
+}
+
+function downloadVision() {
+  const v = vision.video, d = vision.result?.data;
+  if (!d) return;
+  const arr = x => (Array.isArray(x) ? x : []);
+  const rows = (head, items, f) => [head, ...arr(items).map(f)];
+  const sp = d.sponsorship || {};
+  downloadXLSX(`${(v.title || v.id).replace(/\s+/g, ' ').trim().slice(0, 80)}_영상분석`, [
+    { name: '개요', header: true, widths: [18, 100], rows: [
+      ['항목', '내용'], ['영상 제목', v.title], ['영상 URL', v.url], ['채널', v.channelTitle], ['길이', fmt.dur(v.duration)],
+      ['요약', d.overview || ''], ['유형', d.video_type || ''], ['태도', d.tone || ''],
+      ['제품', arr(d.products).map(p => [p.brand, p.name].filter(Boolean).join(' ')).join(', ')],
+      ['협찬 표기', sp.disclosed ? '있음' : '찾지 못함'], ['분석 모델', vision.result.model],
+    ] },
+    { name: '구간별 내용', header: true, widths: [10, 10, 30, 90], rows: rows(['시작', '끝', '제목', '내용'], d.segments, s => [s.start, s.end, s.title, s.summary]) },
+    { name: '장점·단점', header: true, widths: [10, 10, 90], rows: [['구분', '시각', '내용'], ...arr(d.reviewer_pros).map(x => ['장점', x.time, x.point]), ...arr(d.reviewer_cons).map(x => ['단점', x.time, x.point])] },
+    { name: '핵심 발언', header: true, widths: [10, 100], rows: rows(['시각', '발언'], d.key_quotes, x => [x.time, x.quote]) },
+    { name: '화면 속 글자', header: true, widths: [10, 100], rows: rows(['시각', '글자'], d.on_screen_text, x => [x.time, x.text]) },
+    { name: '협찬 표기', header: true, widths: [10, 10, 90], rows: rows(['시각', '종류', '내용'], sp.evidence, x => [x.time, x.kind, x.text]) },
+  ]);
 }
 
 const sentTag = s => `<span class="sent s-${SENT_CLS[s]}">${esc(s)}</span>`;
@@ -2794,7 +2930,7 @@ async function loadWeather() {
  * 다시 실행은 하지 않는다 (할당량이 쓰이므로 직접 누르게 한다).
  */
 const RECENT_MAX = 8;
-const TAB_NAMES = { channels: '채널 비교·분석', videos: '영상 비교·분석', search: '키워드 검색', comments: '댓글 분석', thumbs: '썸네일' };
+const TAB_NAMES = { channels: '채널 비교·분석', videos: '영상 비교·분석', search: '키워드 검색', comments: '댓글 분석', vision: '영상 AI 분석', thumbs: '썸네일' };
 
 function loadRecent() {
   try { return JSON.parse(store('yt_recent') || '[]'); } catch { return []; }
@@ -2905,6 +3041,7 @@ const PANEL_RESULTS = {
   videos: ['#vResult'],
   search: ['#sResult'],
   comments: ['#cResult'],
+  vision: ['#gResult', '#gCheckResult'],
   thumbs: ['#tResult'],
 };
 
@@ -2928,6 +3065,7 @@ function resetPanel(name) {
   }
   if (name === 'videos') videoResults = [];
   if (name === 'search') { searchSession = null; searchResults = []; updateSearchCost(); }
+  if (name === 'vision') { vision.ctrl?.abort(); Object.assign(vision, { video: null, result: null, ctrl: null, timer: null }); }
   if (name === 'comments') { aiStop(); commentData = { video: null, comments: [] }; setTimeout(updateSavedHint); }
   if (name === 'thumbs') thumbResults = [];
 }
@@ -2964,6 +3102,9 @@ function init() {
     $(s).onkeydown = e => { if (e.key === 'Enter') $('#sRun').click(); };
   });
   $('#cVideo').onkeydown = e => { if (e.key === 'Enter') $('#cRun').click(); };
+  $('#gVideo').onkeydown = e => { if (e.key === 'Enter') $('#gRun').click(); };
+  $('#gRun').onclick = () => runVision();
+  $('#gCheck').onclick = () => checkVision();
   $('#cVideo').addEventListener('input', updateSavedHint);
   $('#tab-comments').addEventListener('click', e => {
     const o = e.target.closest('[data-hopen]'), d = e.target.closest('[data-hdel]');
@@ -2991,6 +3132,7 @@ function init() {
     videos: initPicker($('#tab-videos .picker'), { type: 'video', target: '#vInput', toUrl: id => `https://www.youtube.com/watch?v=${id}` }),
     thumbs: initPicker($('#tab-thumbs .picker'), { type: 'video', target: '#tInput', toUrl: id => `https://www.youtube.com/watch?v=${id}` }),
     comments: initPicker($('#tab-comments .picker'), { type: 'video', target: '#cVideo', toUrl: id => `https://www.youtube.com/watch?v=${id}`, single: true }),
+    vision: initPicker($('#tab-vision .picker'), { type: 'video', target: '#gVideo', toUrl: id => `https://www.youtube.com/watch?v=${id}`, single: true }),
   };
   window.addEventListener('panelreset', e => pickers[e.detail]?.reset());
   // 탭을 오가도 결과는 남겨 두고, 지우고 싶을 때만 "새로 시작"으로 그 탭을 처음 상태로 돌린다

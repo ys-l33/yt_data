@@ -2551,7 +2551,7 @@ function renderVision() {
       <h4>구간별 내용</h4>
       <div class="tablewrap"><table class="data vid-seg"><thead><tr><th>구간</th><th>주제</th><th>내용</th></tr></thead>
         <tbody>${arr(d.segments).map(s => `<tr><td class="nowrap vtime">${T(s.start)}<span class="vt-sep">–</span>${T(s.end)}</td><td><b>${esc(s.title)}</b></td><td class="text">${esc(s.summary)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="two-col ai-sw">${[['pos', '리뷰어가 말한 장점', d.reviewer_pros], ['neg', '리뷰어가 말한 단점', d.reviewer_cons]].map(([k, t, items]) => `
+      <div class="two-col ai-sw">${[['pos', '영상 속 긍정 포인트', d.reviewer_pros], ['neg', '영상 속 부정 포인트', d.reviewer_cons]].map(([k, t, items]) => `
         <div class="op op-${k}"><h4><span class="dot s-${k}"></span>${t}</h4>
           ${arr(items).length ? `<ol class="op-list">${arr(items).map((x, i) => `
             <li class="op-card"><span class="op-no">${String(i + 1).padStart(2, '0')}</span><div>
@@ -2678,7 +2678,7 @@ function downloadVision() {
       ['협찬 표기', sp.disclosed ? '있음' : '찾지 못함'], ['분석 모델', vision.result.model],
     ] },
     { name: '구간별 내용', header: true, widths: [10, 10, 30, 90], rows: rows(['시작', '끝', '주제', '내용'], d.segments, s => [s.start, s.end, s.title, s.summary]) },
-    { name: '장점·단점', header: true, widths: [10, 10, 90], rows: [['구분', '시각', '내용'], ...arr(d.reviewer_pros).map(x => ['장점', x.time, x.point]), ...arr(d.reviewer_cons).map(x => ['단점', x.time, x.point])] },
+    { name: '긍정·부정 포인트', header: true, widths: [10, 10, 90], rows: [['구분', '시각', '내용'], ...arr(d.reviewer_pros).map(x => ['긍정', x.time, x.point]), ...arr(d.reviewer_cons).map(x => ['부정', x.time, x.point])] },
     { name: '핵심 발언', header: true, widths: [10, 100], rows: rows(['시각', '발언'], d.key_quotes, x => [x.time, x.quote]) },
     { name: '협찬 표기', header: true, widths: [10, 10, 90], rows: rows(['시각', '종류', '내용'], sp.evidence, x => [x.time, x.kind, x.text]) },
   ]);

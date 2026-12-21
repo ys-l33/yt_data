@@ -14,6 +14,17 @@ const TABLES = {
       data jsonb NOT NULL,
       PRIMARY KEY (email, video_id)
     )`,
+  yt_vision: `CREATE TABLE IF NOT EXISTS yt_vision (
+      email text NOT NULL,
+      video_id text NOT NULL,
+      title text NOT NULL DEFAULT '',
+      channel text NOT NULL DEFAULT '',
+      duration integer NOT NULL DEFAULT 0,
+      model text NOT NULL DEFAULT '',
+      saved_at timestamptz NOT NULL DEFAULT now(),
+      data jsonb NOT NULL,
+      PRIMARY KEY (email, video_id)
+    )`,
   yt_quota: `CREATE TABLE IF NOT EXISTS yt_quota (
       email text NOT NULL,
       day text NOT NULL,

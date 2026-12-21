@@ -1956,6 +1956,7 @@ const canUseAi = () => !!currentUser?.ai;
 function renderAccount() {
   applyAccess();
   loadHistory();
+  loadVisionHistory();
   loadQuota();
   const el = $('#accountInfo');
   if (!el) return;
@@ -2407,8 +2408,10 @@ async function runVision() {
     const r = await api('gemini', { videoId: id, title: video.title, detail: $('#gDetail').value, model: store('gemini_model') || undefined }, { signal: ctrl.signal });
     vision.result = { ...r, detail: $('#gDetail').value };
     if (r.model) store('gemini_model', r.model);
-    setStatus('#gStatus', `영상 분석 완료 · ${elapsedKo(Math.round(r.ms / 1000))} 걸림`, 'ok');
+    const doneMsg = `영상 분석 완료 · ${elapsedKo(Math.round(r.ms / 1000))} 걸림`;
+    setStatus('#gStatus', doneMsg, 'ok');
     addRecent('vision', video.title);
+    saveVision().then(res => { if (vision.video?.id === video.id && !vision.ctrl) setStatus('#gStatus', `${doneMsg} ${res.ok ? '· 내 계정에 저장했습니다.' : res.error ? `· ${res.error}` : ''}`, 'ok'); });
   } catch (e) {
     setStatus('#gStatus', e.name === 'AbortError' ? '중지했습니다.' : e.message, e.name === 'AbortError' ? 'stopped' : 'error');
   } finally {
@@ -2443,13 +2446,17 @@ function renderVision() {
       <h4>구간별 내용</h4>
       <div class="tablewrap"><table class="data vid-seg"><thead><tr><th>구간</th><th>제목</th><th>내용</th></tr></thead>
         <tbody>${arr(d.segments).map(s => `<tr><td class="nowrap vtime">${T(s.start)}<span class="vt-sep">–</span>${T(s.end)}</td><td><b>${esc(s.title)}</b></td><td class="text">${esc(s.summary)}</td></tr>`).join('')}</tbody></table></div>
-      <div class="two-col ai-sw">
-        <div class="op op-pos"><h4><span class="dot s-pos"></span>리뷰어가 말한 장점</h4>${list(d.reviewer_pros, x => `<li>${T(x.time)}<span>${esc(x.point)}</span></li>`)}</div>
-        <div class="op op-neg"><h4><span class="dot s-neg"></span>리뷰어가 말한 단점</h4>${list(d.reviewer_cons, x => `<li>${T(x.time)}<span>${esc(x.point)}</span></li>`)}</div>
+      <div class="two-col ai-sw">${[['pos', '리뷰어가 말한 장점', d.reviewer_pros], ['neg', '리뷰어가 말한 단점', d.reviewer_cons]].map(([k, t, items]) => `
+        <div class="op op-${k}"><h4><span class="dot s-${k}"></span>${t}</h4>
+          ${arr(items).length ? `<ol class="op-list">${arr(items).map((x, i) => `
+            <li class="op-card"><span class="op-no">${String(i + 1).padStart(2, '0')}</span><div>
+              <b>${esc(x.point)}</b>${x.time ? `<div class="op-time">${T(x.time)}</div>` : ''}</div></li>`).join('')}</ol>` : '<p class="muted">-</p>'}
+        </div>`).join('')}
       </div>
-      <div class="two-col ai-sw">
-        <div><h4>핵심 발언</h4>${list(d.key_quotes, x => `<li>${T(x.time)}<q>${esc(x.quote)}</q></li>`)}</div>
-        <div><h4>화면 속 글자</h4>${list(d.on_screen_text, x => `<li>${T(x.time)}<span>${esc(x.text)}</span></li>`)}</div>
+      <div class="vquotes">
+        <h4>핵심 발언</h4>
+        ${arr(d.key_quotes).length ? `<div class="vq-grid">${arr(d.key_quotes).map(x => `
+          <figure class="vq-card"><blockquote>${esc(x.quote)}</blockquote>${x.time ? `<figcaption>${T(x.time)}</figcaption>` : ''}</figure>`).join('')}</div>` : '<p class="muted">-</p>'}
       </div>
       <div class="ai-ad">
         <h4>영상 속 협찬 표기 <span class="sent s-${sp.disclosed ? 'mix' : 'neu'}">${sp.disclosed ? '있음' : '찾지 못함'}</span></h4>
@@ -2457,6 +2464,98 @@ function renderVision() {
       </div>
       <p class="muted ai-foot">분석 모델: ${esc(r.model)} · ${r.detail === 'high' ? '자세히' : '빠르게'} · 시각을 누르면 유튜브에서 그 장면부터 재생됩니다. AI가 놓치거나 잘못 볼 수 있으니 중요한 내용은 영상에서 확인해 주세요.</p>
     </div>`;
+}
+
+/* 영상 AI 분석 기록 (계정에 저장) — 댓글 분석 기록과 같은 방식 */
+const vHist = { items: null, error: '', noDb: false };
+
+async function loadVisionHistory() {
+  if (!canUseAi()) { vHist.items = null; renderVisionHistory(); updateVisionHint(); return; }
+  try {
+    vHist.items = (await api('vision-history')).items || [];
+    vHist.error = ''; vHist.noDb = false;
+  } catch (e) {
+    vHist.items = null; vHist.error = e.message; vHist.noDb = e.status === 503;
+  }
+  renderVisionHistory();
+  updateVisionHint();
+}
+
+function renderVisionHistory() {
+  const el = $('#gHistory');
+  if (!el) return;
+  el.hidden = !canUseAi() || (!vHist.items && !vHist.error);
+  if (el.hidden) return;
+  const items = vHist.items || [];
+  const open = el.querySelector('details')?.open;
+  el.innerHTML = `<details ${open ? 'open' : ''}>
+    <summary><span class="chist-title">내 분석 기록</span> <span class="muted">${vHist.items ? `${fmt.num(items.length)}개 · 이 계정에 저장된 영상 AI 분석` : ''}</span></summary>
+    ${vHist.error ? `<p class="muted chist-empty">${esc(vHist.noDb ? '분석 기록 저장소가 아직 연결되지 않아 기록을 저장할 수 없습니다.' : vHist.error)}</p>`
+      : items.length ? `<ul class="chist-list">${items.map(it => `
+        <li>
+          <div class="chist-main"><b>${esc(it.title || it.video_id)}</b>
+            <span class="muted">${esc(it.channel)}${it.duration ? ` · 길이 ${esc(fmt.durKo(it.duration))}` : ''} · ${fmtSaved(it.saved_at)}</span></div>
+          <div class="chist-acts"><button type="button" class="ghost small" data-vopen="${esc(it.video_id)}">불러오기</button>
+            <button type="button" class="ghost small chist-del" data-vdel="${esc(it.video_id)}">삭제</button></div>
+        </li>`).join('')}</ul>`
+      : '<p class="muted chist-empty">아직 저장된 분석이 없습니다. 영상 분석을 하면 자동으로 저장됩니다.</p>'}
+  </details>`;
+}
+
+function updateVisionHint() {
+  const el = $('#gSavedHint');
+  if (!el) return;
+  const id = parseVideoId($('#gVideo').value);
+  const it = id && canUseAi() && vHist.items?.find(x => x.video_id === id);
+  el.hidden = !it || (vision.video?.id === id && !!vision.result);
+  if (el.hidden) return;
+  el.innerHTML = `<span>이 영상은 <b>${fmtSaved(it.saved_at)}</b>에 분석해 저장한 기록이 있습니다. 불러오면 비용 없이 바로 볼 수 있습니다.</span>
+    <button type="button" class="primary small" data-vopen="${esc(it.video_id)}">불러오기</button>`;
+}
+
+async function saveVision() {
+  const v = vision.video, r = vision.result;
+  if (!canUseAi() || vHist.noDb || !v || !r) return { ok: false, error: vHist.noDb ? '기록 저장소가 연결되지 않아 저장하지 못했습니다.' : '' };
+  try {
+    await api('vision-history', { videoId: v.id, title: v.title, channel: v.channelTitle, duration: v.duration, data: { v: 1, video: v, result: r } });
+    loadVisionHistory();
+    return { ok: true };
+  } catch (e) {
+    if (e.status === 503) { vHist.noDb = true; renderVisionHistory(); }
+    return { ok: false, error: `저장하지 못했습니다: ${e.message}` };
+  }
+}
+
+async function openVision(videoId) {
+  if (vision.ctrl && !confirm('영상 분석이 진행 중입니다. 멈추고 저장된 분석을 불러올까요?')) return;
+  vision.ctrl?.abort();
+  setStatus('#gStatus', '저장된 분석을 불러오는 중…', 'busy');
+  try {
+    const { item } = await api(`vision-history?video=${encodeURIComponent(videoId)}`);
+    const d = item.data;
+    vision.video = { ...d.video, publishedAt: new Date(d.video.publishedAt) };
+    vision.result = d.result;
+    $('#gVideo').value = vision.video.url || `https://www.youtube.com/watch?v=${videoId}`;
+    if (d.result?.detail) $('#gDetail').value = d.result.detail;
+    renderVision();
+    updateVisionHint();
+    setStatus('#gStatus', `${fmtSaved(item.saved_at)}에 저장한 분석을 불러왔습니다.`, 'ok');
+    $('#gResult').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (e) {
+    setStatus('#gStatus', e.message, 'error');
+  }
+}
+
+async function deleteVision(videoId) {
+  const it = vHist.items?.find(x => x.video_id === videoId);
+  if (!confirm(`“${it?.title || videoId}” 영상 분석 기록을 계정에서 삭제할까요? 되돌릴 수 없습니다.`)) return;
+  try {
+    await api('vision-history', { action: 'delete', videoId });
+    toast('분석 기록을 삭제했습니다.');
+  } catch (e) {
+    toast(e.message);
+  }
+  loadVisionHistory();
 }
 
 function downloadVision() {
@@ -2475,7 +2574,6 @@ function downloadVision() {
     { name: '구간별 내용', header: true, widths: [10, 10, 30, 90], rows: rows(['시작', '끝', '제목', '내용'], d.segments, s => [s.start, s.end, s.title, s.summary]) },
     { name: '장점·단점', header: true, widths: [10, 10, 90], rows: [['구분', '시각', '내용'], ...arr(d.reviewer_pros).map(x => ['장점', x.time, x.point]), ...arr(d.reviewer_cons).map(x => ['단점', x.time, x.point])] },
     { name: '핵심 발언', header: true, widths: [10, 100], rows: rows(['시각', '발언'], d.key_quotes, x => [x.time, x.quote]) },
-    { name: '화면 속 글자', header: true, widths: [10, 100], rows: rows(['시각', '글자'], d.on_screen_text, x => [x.time, x.text]) },
     { name: '협찬 표기', header: true, widths: [10, 10, 90], rows: rows(['시각', '종류', '내용'], sp.evidence, x => [x.time, x.kind, x.text]) },
   ]);
 }
@@ -3067,7 +3165,7 @@ function resetPanel(name) {
   }
   if (name === 'videos') videoResults = [];
   if (name === 'search') { searchSession = null; searchResults = []; updateSearchCost(); }
-  if (name === 'vision') { vision.ctrl?.abort(); Object.assign(vision, { video: null, result: null, ctrl: null, timer: null }); }
+  if (name === 'vision') { vision.ctrl?.abort(); Object.assign(vision, { video: null, result: null, ctrl: null, timer: null }); setTimeout(updateVisionHint); }
   if (name === 'comments') { aiStop(); commentData = { video: null, comments: [] }; setTimeout(updateSavedHint); }
   if (name === 'thumbs') thumbResults = [];
 }
@@ -3105,6 +3203,12 @@ function init() {
   });
   $('#cVideo').onkeydown = e => { if (e.key === 'Enter') $('#cRun').click(); };
   $('#gVideo').onkeydown = e => { if (e.key === 'Enter') $('#gRun').click(); };
+  $('#gVideo').addEventListener('input', updateVisionHint);
+  $('#tab-vision').addEventListener('click', e => {
+    const o = e.target.closest('[data-vopen]'), d = e.target.closest('[data-vdel]');
+    if (o) openVision(o.dataset.vopen);
+    if (d) deleteVision(d.dataset.vdel);
+  });
   $('#gRun').onclick = () => runVision();
   $('#gCheck').onclick = () => checkVision();
   $('#cVideo').addEventListener('input', updateSavedHint);

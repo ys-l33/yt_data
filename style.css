@@ -735,3 +735,14 @@ select:disabled { cursor: default; }
 .tlink:hover { text-decoration: underline; }
 .cvid.vbody { border: 0; padding: 0; margin: 4px 0 0; background: none; }
 #tab-vision #gDetail { min-width: 180px; }
+
+/* 영상 AI 분석: 장단점 카드의 시각, 핵심 발언 카드 */
+.op-time { margin-top: 4px; }
+.op-card .op-time .tlink { font-size: 12.5px; }
+.vquotes { margin: 4px 0 24px; }
+.vquotes h4 { margin: 0 0 10px; font-family: var(--f-title); font-size: 15px; }
+.vq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.vq-card { margin: 0; padding: 14px 16px 12px; background: var(--paper-hi); border: 1px solid var(--rule); position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: 10px; }
+.vq-card::before { content: '“'; position: absolute; top: 2px; left: 10px; font-family: var(--f-display); font-size: 34px; line-height: 1; color: var(--tint-2); }
+.vq-card blockquote { margin: 0; padding-left: 16px; font-size: 13.5px; line-height: 1.6; word-break: keep-all; }
+.vq-card figcaption { padding-left: 16px; }

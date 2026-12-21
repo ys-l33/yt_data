@@ -1112,7 +1112,7 @@ function showChannelDetail(c) {
   $('#chDetail').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-/* ---------------- 탭: 영상 비교·분석 ---------------- */
+/* ---------------- 탭: 여러 영상 비교 ---------------- */
 
 let videoResults = [];
 
@@ -1457,7 +1457,7 @@ function renderSearch() {
     notes.length ? `${notes.join(', ')}을 빼고 다시 채웠습니다` : '',
     s.removed ? `직접 삭제한 ${s.removed}건` : '',
     exhausted ? '더 이상 검색 결과가 없습니다' : s.shortfall ? '조건에 맞는 결과가 적어 요청한 수보다 적게 찾았습니다' : '',
-    isVideo ? '' : '정확한 최근 성과는 “채널 비교·분석로 보내기” 후 확인하세요.',
+    isVideo ? '' : '정확한 최근 성과는 “채널 비교·분석으로 보내기” 후 확인하세요.',
   ].filter(Boolean).join(' · ');
   const csvCols = isVideo
     ? [...cols, ...videoCsvExtra]
@@ -1467,10 +1467,10 @@ function renderSearch() {
     sub,
     actions: [
       ...(isVideo ? [
-        { label: '영상 비교·분석로 보내기', run: () => sendToVideos(picked(list, s.sel).map(v => v.id)) },
-        { label: '채널 비교·분석로 보내기', run: () => sendToChannels(picked(list, s.sel).map(v => v.channelId)) },
+        { label: '여러 영상 비교로 보내기', run: () => sendToVideos(picked(list, s.sel).map(v => v.id)) },
+        { label: '채널 비교·분석으로 보내기', run: () => sendToChannels(picked(list, s.sel).map(v => v.channelId)) },
       ] : [
-        { label: '채널 비교·분석로 보내기', run: () => sendToChannels(picked(list, s.sel).map(c => c.id)) },
+        { label: '채널 비교·분석으로 보내기', run: () => sendToChannels(picked(list, s.sel).map(c => c.id)) },
       ]),
       { label: '엑셀 다운로드', run: () => downloadTable(`${isVideo ? '검색' : '채널검색'}_${s.q}`, '검색 결과', csvCols, list) },
     ],
@@ -1495,10 +1495,10 @@ function renderSearch() {
   const syncLabels = () => {
     if (isVideo) {
       const what = pickLabel(list, s.sel, '영상');
-      $('[data-a="0"]', card).textContent = `${what} → 영상 비교·분석로 보내기`;
-      $('[data-a="1"]', card).textContent = `${what}의 채널 → 채널 비교·분석로 보내기`;
+      $('[data-a="0"]', card).textContent = `${what} → 여러 영상 비교로 보내기`;
+      $('[data-a="1"]', card).textContent = `${what}의 채널 → 채널 비교·분석으로 보내기`;
     } else {
-      $('[data-a="0"]', card).textContent = `${pickLabel(list, s.sel, '채널')} → 채널 비교·분석로 보내기`;
+      $('[data-a="0"]', card).textContent = `${pickLabel(list, s.sel, '채널')} → 채널 비교·분석으로 보내기`;
     }
   };
   bindSelect(tableEl, s.sel, () => list, syncLabels);
@@ -1597,15 +1597,15 @@ function renderTrending() {
         { name: '조건', rows: [['항목', '내용'], ['국가', region], ['카테고리', category], ['순위 수', list.length], ['불러온 시각', at.toLocaleString('sv-SE')]], widths: [16, 30], header: true },
         sheetFrom('인기 영상', [...cols, ...videoCsvExtra], list),
       ]) },
-      { label: '영상 비교·분석로 보내기', run: () => sendToVideos(picked(list, sel).map(v => v.id)) },
-      { label: '채널 비교·분석로 보내기', run: () => sendToChannels(picked(list, sel).map(v => v.channelId)) },
+      { label: '여러 영상 비교로 보내기', run: () => sendToVideos(picked(list, sel).map(v => v.id)) },
+      { label: '채널 비교·분석으로 보내기', run: () => sendToChannels(picked(list, sel).map(v => v.channelId)) },
     ],
   });
   const card = $('#trResult .card');
   const syncLabels = () => {
     const what = pickLabel(list, sel, '영상');
-    $('[data-a="1"]', card).textContent = `${what} → 영상 비교·분석로 보내기`;
-    $('[data-a="2"]', card).textContent = `${what}의 채널 → 채널 비교·분석로 보내기`;
+    $('[data-a="1"]', card).textContent = `${what} → 여러 영상 비교로 보내기`;
+    $('[data-a="2"]', card).textContent = `${what}의 채널 → 채널 비교·분석으로 보내기`;
   };
   body.innerHTML = statCards([
     ['평균 조회수', fmt.compact(mean(views)), `중앙값 ${fmt.compact(median(views))}`],

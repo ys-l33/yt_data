@@ -778,7 +778,9 @@ select:disabled { cursor: default; }
   font: 600 14px/1.2 var(--f-body);
 }
 .subtabs button:hover { color: var(--ink); background: var(--tint); }
-.subtabs button.active { color: var(--ink); background: var(--paper-hi); border-color: var(--ink); border-bottom: 1px solid var(--paper-hi); }
+.subtabs button.active { color: #fff; background: var(--ink); border-color: var(--ink); }
+.subtabs button.active:hover { background: var(--ink); color: #fff; }
+.subtabs button.active .beta { background: color-mix(in srgb, var(--c-short) 55%, #fff); }
 .subtabs .beta { margin-left: 0; }
 .subpanel { display: none; }
 .subpanel.active { display: block; }

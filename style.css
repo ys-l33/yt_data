@@ -40,7 +40,7 @@ body {
 /* 리소 인쇄 같은 그레인 */
 body::after {
   content: ""; position: fixed; inset: 0; z-index: 100; pointer-events: none;
-  background-image: var(--grain); opacity: .13; mix-blend-mode: multiply;
+  background-image: var(--grain); opacity: .07; mix-blend-mode: multiply;
 }
 
 a { color: var(--ink); text-underline-offset: 3px; }

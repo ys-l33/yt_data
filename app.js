@@ -2510,7 +2510,7 @@ async function runVision() {
     const tick = () => setStatus('#gStatus', `Gemini가 영상을 보고 듣는 중… ${elapsedKo(Math.round((Date.now() - t0) / 1000))} 경과 (영상 길이 ${fmt.durKo(video.duration)})`, 'busy');
     tick();
     vision.timer = setInterval(tick, 1000);
-    const r = await api('gemini', { videoId: id, title: video.title, detail: $('#gDetail').value, model: store('gemini_model') || undefined }, { signal: ctrl.signal });
+    const r = await api('gemini', { videoId: id, title: video.title, description: (video.description || '').slice(0, 4000), detail: $('#gDetail').value, model: store('gemini_model') || undefined }, { signal: ctrl.signal });
     vision.result = { ...r, detail: $('#gDetail').value };
     if (r.model) store('gemini_model', r.model);
     const doneMsg = `영상 분석 완료 · ${elapsedKo(Math.round(r.ms / 1000))} 걸림`;
@@ -2539,14 +2539,22 @@ function renderVision() {
   const T = t => timeLink(t, v.id);
   const arr = x => (Array.isArray(x) ? x : []);
   const list = (items, f) => (arr(items).length ? `<ul class="vlist">${arr(items).map(f).join('')}</ul>` : '<p class="muted">-</p>');
-  const sp = d.sponsorship || {};
+  const sp = d.sponsorship || {}, af = d.affiliate || {};
+  const ds = descSignals(v.description);
+  const spOn = sp.disclosed || ds.paid.length > 0, afOn = af.has || ds.aff.length > 0 || ds.links.length > 0;
+  // 근거 목록: Gemini가 찾은 것(시각 링크 또는 [설명란]) + 설명란에서 글자로 직접 찾은 것
+  const evList = (items, found) => {
+    const li = [...arr(items).map(x => `<li>${x.time ? T(x.time) : ''}<span>${x.kind ? `<em class="vsp-kind">${esc(x.kind)}</em>` : ''}${esc(x.text)}</span></li>`),
+      ...found.map(t => `<li><span><em class="vsp-kind">설명란</em>${esc(t)}</span></li>`)];
+    return li.length ? `<ul class="vlist">${li.join('')}</ul>` : '<p class="muted">-</p>';
+  };
   body.innerHTML = `
     <div class="cvid vbody">
       <p class="ai-summary">${esc(d.overview)}</p>
       <div class="vid-meta">
         ${d.video_type ? `<span><b>유형</b>${esc(d.video_type)}</span>` : ''}
         ${d.tone ? `<span><b>태도</b>${esc(d.tone)}</span>` : ''}
-        ${arr(d.products).length ? `<span><b>제품</b>${arr(d.products).map(p => esc([p.brand, p.name].filter(Boolean).join(' '))).join(', ')}</span>` : ''}
+        ${arr(d.products).length ? `<span><b>브랜드·제품</b>${arr(d.products).map(p => esc(brandName(p))).join(', ')}</span>` : ''}
       </div>
       <h4>구간별 내용</h4>
       <div class="tablewrap"><table class="data vid-seg"><thead><tr><th>구간</th><th>주제</th><th>내용</th></tr></thead>
@@ -2563,13 +2571,46 @@ function renderVision() {
         ${arr(d.key_quotes).length ? `<div class="vq-grid">${arr(d.key_quotes).map(x => `
           <figure class="vq-card"><blockquote>${esc(x.quote)}</blockquote>${x.time ? `<figcaption>${T(x.time)}</figcaption>` : ''}</figure>`).join('')}</div>` : '<p class="muted">-</p>'}
       </div>
-      <div class="ai-ad">
-        <h4>영상 속 협찬 표기 <span class="sent s-${sp.disclosed ? 'mix' : 'neu'}">${sp.disclosed ? '있음' : '찾지 못함'}</span></h4>
-        ${list(sp.evidence, x => `<li>${T(x.time)}<span>[${esc(x.kind)}] ${esc(x.text)}</span></li>`)}
+      <h4>협찬·제휴</h4>
+      <div class="two-col vsp">
+        <div class="ai-ad">
+          <h4>협찬·광고 <span class="sent s-${spOn ? 'mix' : 'neu'}">${spOn ? '있음' : '찾지 못함'}</span></h4>
+          <p class="muted vsp-def">업체에서 돈·제품·지원을 받았거나 브랜드가 직접 만든 광고라는 표기</p>
+          ${evList(sp.evidence, ds.paid)}
+        </div>
+        <div class="ai-ad">
+          <h4>제휴 수수료 <span class="sent s-${afOn ? 'mix' : 'neu'}">${afOn ? '있음' : '찾지 못함'}</span></h4>
+          <p class="muted vsp-def">링크로 구매가 일어나면 수수료를 받는 구조 (쿠팡 파트너스 등)</p>
+          ${evList(af.evidence, [...ds.aff, ...(ds.links.length ? [`제휴 링크 ${ds.links.length}개 (${linkSummary(ds.links)})`] : [])])}
+        </div>
       </div>
+      <p class="muted vsp-note">영상 아래의 유튜브 쇼핑 제품 태그(“○개 제품 · 수수료를 받습니다”)는 YouTube API로 가져올 수 없어 반영되지 않습니다. 영상과 설명란에서 찾은 근거만 보여 줍니다.</p>
       <p class="muted ai-foot">분석 모델: ${esc(r.model)} · ${r.detail === 'high' ? '자세히' : '빠르게'} · 시각을 누르면 유튜브에서 그 장면부터 재생됩니다. AI가 놓치거나 잘못 볼 수 있으니 중요한 내용은 영상에서 확인해 주세요.</p>
     </div>`;
 }
+
+const brandName = p => (p.name && p.brand && p.name.includes(p.brand) ? p.name : [p.brand, p.name].filter(Boolean).join(' '));
+
+// 설명란에서 협찬·제휴 신호를 글자로 직접 찾는다 (AI가 놓쳐도 잡히도록)
+const AFF_HOSTS = /^(link\.coupang\.com|coupa\.ng|ali\.ski|s\.click\.aliexpress\.com|amzn\.to|amzn\.asia|link\.11st\.co\.kr)$/i;
+function descSignals(desc) {
+  const text = String(desc || '');
+  const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+  const pick = re => [...new Set(lines.filter(l => re.test(l)).map(l => l.slice(0, 160)))].slice(0, 5);
+  const links = [];
+  for (const m of text.matchAll(/https?:\/\/[^\s)<>"']+/g)) {
+    try {
+      const u = new URL(m[0]);
+      if (AFF_HOSTS.test(u.hostname) || /[?&](tag|aff(iliate)?_?id|af_id|partner(s)?_?id)=/i.test(u.search)) links.push({ host: u.hostname, url: m[0] });
+    } catch { /* 주소가 아니면 넘어간다 */ }
+  }
+  return {
+    paid: pick(/유료\s*광고|협찬|광고\s*포함|제품을?\s*제공\s*받|지원을?\s*받아|소정의\s*(원고료|광고료|수수료)|sponsored|#광고|#ad\b/i),
+    aff: pick(/파트너스\s*활동|수수료를?\s*(제공\s*)?받|제휴\s*(링크|마케팅)|어필리에이트|affiliate|할인\s*코드|쿠폰\s*코드|프로모션\s*코드|promo\s*code/i),
+    links: links.slice(0, 30),
+  };
+}
+const linkSummary = links => Object.entries(links.reduce((m, l) => ((m[l.host] = (m[l.host] || 0) + 1), m), {})).map(([h, n]) => `${h} ${n}개`).join(', ');
 
 /* 영상 AI 분석 기록 (계정에 저장) — 댓글 분석 기록과 같은 방식 */
 const vHist = { items: null, error: '', noDb: false };
@@ -2669,18 +2710,24 @@ function downloadVision() {
   if (!d) return;
   const arr = x => (Array.isArray(x) ? x : []);
   const rows = (head, items, f) => [head, ...arr(items).map(f)];
-  const sp = d.sponsorship || {};
+  const sp = d.sponsorship || {}, af = d.affiliate || {};
+  const ds = descSignals(v.description);
+  const evRows = (kind, items, found) => [...arr(items).map(x => [kind, x.kind || '', x.time || '', x.text]), ...found.map(t => [kind, '설명란', '', t])];
   downloadXLSX(`${(v.title || v.id).replace(/\s+/g, ' ').trim().slice(0, 80)}_영상분석`, [
     { name: '개요', header: true, widths: [18, 100], rows: [
       ['항목', '내용'], ['영상 제목', v.title], ['영상 URL', v.url], ['채널', v.channelTitle], ['길이', fmt.dur(v.duration)],
       ['요약', d.overview || ''], ['유형', d.video_type || ''], ['태도', d.tone || ''],
-      ['제품', arr(d.products).map(p => [p.brand, p.name].filter(Boolean).join(' ')).join(', ')],
-      ['협찬 표기', sp.disclosed ? '있음' : '찾지 못함'], ['분석 모델', vision.result.model],
+      ['브랜드·제품', arr(d.products).map(brandName).join(', ')],
+      ['협찬·광고', sp.disclosed || ds.paid.length ? '있음' : '찾지 못함'],
+      ['제휴 수수료', af.has || ds.aff.length || ds.links.length ? '있음' : '찾지 못함'],
+      ['분석 모델', vision.result.model],
     ] },
     { name: '구간별 내용', header: true, widths: [10, 10, 30, 90], rows: rows(['시작', '끝', '주제', '내용'], d.segments, s => [s.start, s.end, s.title, s.summary]) },
     { name: '긍정·부정 포인트', header: true, widths: [10, 10, 90], rows: [['구분', '시각', '내용'], ...arr(d.reviewer_pros).map(x => ['긍정', x.time, x.point]), ...arr(d.reviewer_cons).map(x => ['부정', x.time, x.point])] },
     { name: '핵심 발언', header: true, widths: [10, 100], rows: rows(['시각', '발언'], d.key_quotes, x => [x.time, x.quote]) },
-    { name: '협찬 표기', header: true, widths: [10, 10, 90], rows: rows(['시각', '종류', '내용'], sp.evidence, x => [x.time, x.kind, x.text]) },
+    { name: '협찬·제휴', header: true, widths: [12, 10, 10, 90], rows: [['구분', '위치', '시각', '내용'],
+      ...evRows('협찬·광고', sp.evidence, ds.paid),
+      ...evRows('제휴 수수료', af.evidence, [...ds.aff, ...ds.links.map(l => l.url)])] },
   ]);
 }
 

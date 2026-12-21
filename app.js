@@ -633,6 +633,9 @@ const titleCol = { key: 'title', label: '제목', type: 'text', cls: 'title', ht
 const channelCol = { key: 'title', label: '채널', type: 'text', cls: 'left', html: r => `<div class="chcell">${r.thumb ? `<img src="${esc(r.thumb)}" alt="" loading="lazy">` : ''}<div><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a><div class="muted">${esc(r.handle)}</div></div></div>` };
 const formatCol = { key: 'format', label: '형식', type: 'text', html: r => `<span class="tag ${r.isLive ? '' : r.isShort ? 'short' : 'long'}" title="${r.shortCheck === '추정' ? '길이·#shorts 기준 추정' : ''}">${esc(r.format)}${r.shortCheck === '추정' ? '*' : ''}</span>` };
 
+// 영상 비교 표 → 영상 AI 분석 탭으로 보내는 버튼 (허용된 계정만, 엑셀에는 넣지 않음)
+const visionCol = { key: 'aiVision', label: 'AI 분석', sortable: false, cls: 'nowrap', html: r => `<button type="button" class="ghost small" data-to-vision="${esc(r.id)}" title="이 영상을 영상 AI 분석 탭에서 분석합니다">AI 분석 →</button>` };
+
 const videoCols = (withChannel) => [
   titleCol,
   ...(withChannel ? [{ key: 'channelTitle', label: '채널', type: 'text' }, { key: 'subs', label: '구독자', type: 'num' }] : []),
@@ -1176,7 +1179,7 @@ async function runVideos() {
       ['구독자 대비 조회율', fmt.pct(vids[0]?.reach)],
     ]) + '<div class="cmp"></div><div class="vtable"></div>';
   compareChart($('.cmp', body), vids, VIDEO_COMPARE, { label: v => v.title, link: v => v.url });
-  renderTable($('.vtable', body), cols, vids);
+  renderTable($('.vtable', body), canUseAi() ? [...cols, visionCol] : cols, vids);
   if (quotaMsg) quotaNotice('#vStatus', quotaMsg);
   if (vids.length) addRecent('videos', vids.length > 1 ? `${vids[0].title} 외 ${vids.length - 1}개` : vids[0].title);
 }
@@ -1971,7 +1974,7 @@ function renderAccount() {
 let aiShown = null;
 function applyAccess() {
   const ok = canUseAi();
-  document.querySelectorAll('[data-tab="vision"]').forEach(el => { el.hidden = !ok; });
+  document.querySelectorAll('[data-tab="vision"], .ai-only').forEach(el => { el.hidden = !ok; });
   if (!ok && $('#tab-vision')?.classList.contains('active')) switchTab('home');
   if (ok === aiShown) return;
   aiShown = ok;
@@ -2427,16 +2430,20 @@ function renderVision() {
   if (!v) { $('#gResult').innerHTML = ''; return; }
   const body = block($('#gResult'), {
     title: v.title,
-    sub: `<a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.channelTitle)}</a> · 게시 ${esc(csvVal.date(v.publishedAt))} · 길이 ${esc(fmt.dur(v.duration))} · 조회수 ${fmt.num(v.views)}`,
+    sub: `<a href="${esc(v.url)}" target="_blank" rel="noopener">${esc(v.channelTitle)}</a> · 게시 ${esc(csvVal.date(v.publishedAt))} · 길이 ${esc(fmt.durKo(v.duration))}`,
     actions: d ? [{ label: '엑셀 다운로드', run: downloadVision }] : [],
   });
   if (!d) { body.innerHTML = vision.ctrl ? '<p class="muted">분석이 끝나면 여기에 결과가 나옵니다. 영상 길이에 따라 1~5분 정도 걸릴 수 있습니다.</p>' : ''; return; }
   const T = t => timeLink(t, v.id);
   const arr = x => (Array.isArray(x) ? x : []);
+  const er = v.views ? ((v.likes || 0) + (v.comments || 0)) / v.views : null;
+  const stats = `<div class="vstats">${[['조회수', fmt.compact(v.views)], ['좋아요', fmt.compact(v.likes)], ['댓글', fmt.compact(v.comments)], ['참여율', fmt.pct(er)]]
+    .map(([k, x]) => `<span><em>${k}</em><b>${esc(x ?? '-')}</b></span>`).join('')}<span class="muted vstats-note">분석 시점 기준</span></div>`;
   const list = (items, f) => (arr(items).length ? `<ul class="vlist">${arr(items).map(f).join('')}</ul>` : '<p class="muted">-</p>');
   const sp = d.sponsorship || {};
   body.innerHTML = `
     <div class="cvid vbody">
+      ${stats}
       <p class="ai-summary">${esc(d.overview)}</p>
       <div class="vid-meta">
         ${d.video_type ? `<span><b>유형</b>${esc(d.video_type)}</span>` : ''}
@@ -2556,6 +2563,23 @@ async function deleteVision(videoId) {
     toast(e.message);
   }
   loadVisionHistory();
+}
+
+// 다른 탭(영상 비교·분석)에서 영상 하나를 영상 AI 분석 탭으로 보낸다.
+// 저장된 분석이 있으면 바로 불러오고, 없으면 링크만 채워 둔다(비용이 들므로 자동으로 시작하지 않는다).
+function goVision(id) {
+  if (!canUseAi()) return;
+  if (vision.ctrl) { switchTab('vision'); return toast('영상 분석이 진행 중입니다. 끝난 뒤 다시 눌러 주세요.'); }
+  switchTab('vision');
+  window.scrollTo({ top: 0 });
+  $('#gVideo').value = `https://www.youtube.com/watch?v=${id}`;
+  if (vision.video?.id === id && vision.result) return;
+  if (vHist.items?.some(x => x.video_id === id)) return openVision(id);
+  vision.video = null; vision.result = null;
+  $('#gResult').innerHTML = ''; $('#gCheckResult').innerHTML = '';
+  updateVisionHint();
+  setStatus('#gStatus', '영상을 넣었습니다. “영상 분석하기”를 누르면 분석을 시작합니다.', '');
+  $('#gRun').focus();
 }
 
 function downloadVision() {
@@ -3194,6 +3218,10 @@ function init() {
   syncChScope();
   $('#chType').onchange = syncChTypeInfo;
   $('#vRun').onclick = () => run($('#vRun'), '#vStatus', runVideos);
+  $('#vResult').addEventListener('click', e => {
+    const b = e.target.closest('[data-to-vision]');
+    if (b) goVision(b.dataset.toVision);
+  });
   $('#trRun').onclick = () => run($('#trRun'), '#trStatus', runTrending);
   $('#sRun').onclick = () => run($('#sRun'), '#sStatus', runSearch);
   $('#cRun').onclick = () => run($('#cRun'), '#cStatus', runComments);

@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,300;0,500;1,300&family=Fraunces:ital,opsz,wght,SOFT,WONK@0,9..144,300..600,0..100,0..1;1,9..144,300..600,0..100,0..1&family=Gowun+Batang:wght@400;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=20261221-07">
+  <link rel="stylesheet" href="style.css?v=20261221-08">
 </head>
 <body>
   <div class="ambient" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -46,9 +46,9 @@
     <button role="tab" data-tab="home" class="active"><span class="no">00</span>홈</button>
     <button role="tab" data-tab="channels"><span class="no">01</span>채널 비교·분석</button>
     <button role="tab" data-tab="videos"><span class="no">02</span>영상 비교·분석</button>
-    <button role="tab" data-tab="search"><span class="no">03</span>키워드 검색</button>
+    <button role="tab" data-tab="vision" hidden><span class="no">03</span>영상 AI 분석 <span class="beta">테스트 중</span></button>
     <button role="tab" data-tab="comments"><span class="no">04</span>댓글 분석</button>
-    <button role="tab" data-tab="vision" hidden><span class="no">05</span>영상 AI 분석 <span class="beta">테스트 중</span></button>
+    <button role="tab" data-tab="search"><span class="no">05</span>키워드 검색</button>
     <button role="tab" data-tab="thumbs"><span class="no">06</span>썸네일 다운로드</button>
     <button role="tab" data-tab="settings"><span class="no">07</span>API 키 설정</button>
   </nav>
@@ -61,8 +61,9 @@
       <div class="feature-grid">
         <button type="button" class="feature" data-go="channels"><span class="no">01</span><strong>채널 비교·분석</strong><span class="desc">여러 채널의 구독자, 평균·중앙값 조회수, 참여율 등을 한 표로 비교합니다.</span><span class="go">바로 가기 →</span></button>
         <button type="button" class="feature" data-go="videos"><span class="no">02</span><strong>영상 비교·분석</strong><span class="desc">여러 영상의 조회수, 좋아요, 댓글, 참여율을 한 표로 모으고 합계를 냅니다.</span><span class="go">바로 가기 →</span></button>
-        <button type="button" class="feature" data-go="search"><span class="no">03</span><strong>키워드 검색</strong><span class="desc">키워드로 영상·채널을 검색하고 조회수, 구독자 등 지표를 함께 보여줍니다.</span><span class="go">바로 가기 →</span></button>
+        <button type="button" class="feature" data-go="vision" data-tab="vision" hidden><span class="no">03</span><strong>영상 AI 분석 <span class="beta">테스트 중</span></strong><span class="desc">AI가 영상의 화면과 소리를 직접 보고 구간별 내용, 장단점, 핵심 발언, 협찬 표기를 정리합니다.</span><span class="go">바로 가기 →</span></button>
         <button type="button" class="feature" data-go="comments"><span class="no">04</span><strong>댓글 분석</strong><span class="desc">영상 댓글을 수집해 자주 쓰인 단어와 키워드 언급 수·비율을 보여줍니다.</span><span class="go">바로 가기 →</span></button>
+        <button type="button" class="feature" data-go="search"><span class="no">05</span><strong>키워드 검색</strong><span class="desc">키워드로 영상·채널을 검색하고 조회수, 구독자 등 지표를 함께 보여줍니다.</span><span class="go">바로 가기 →</span></button>
         <button type="button" class="feature" data-go="thumbs"><span class="no">06</span><strong>썸네일 다운로드</strong><span class="desc">영상 썸네일을 크기별로 미리 보고 내려받습니다.</span><span class="go">바로 가기 →</span></button>
       </div>
 
@@ -214,7 +215,7 @@
 
     <!-- 영상 비교·분석 -->
     <section id="tab-videos" class="panel">
-      <div class="panel-head"><span class="kicker">(02) — VIDEOS</span><h2 class="title">영상 비교·분석</h2><p class="panel-desc">여러 영상의 지표를 한 번에 모아 볼 때 유용합니다. 단일 영상 분석도 가능합니다.</p></div>
+      <div class="panel-head"><span class="kicker">(02) — VIDEOS</span><h2 class="title">영상 비교·분석</h2><p class="panel-desc">여러 영상의 지표를 한 번에 모아 볼 때 유용합니다. 단일 영상 분석도 가능합니다.<span class="ai-only" hidden> 표의 “AI 분석”을 누르면 그 영상을 영상 AI 분석 탭에서 바로 분석할 수 있습니다.</span></p></div>
       <div class="card">
         <label class="field">
           <span>영상 목록 <em>한 줄에 하나씩 · 영상 URL, 쇼츠 URL, youtu.be 링크, 영상 ID</em></span>
@@ -240,7 +241,7 @@
 
     <!-- 키워드 검색 -->
     <section id="tab-search" class="panel">
-      <div class="panel-head"><span class="kicker">(03) — SEARCH</span><h2 class="title">키워드 검색</h2><p class="panel-desc">키워드로 영상·채널을 찾아 지표를 함께 봅니다. 검색 1회에 할당량 100이 사용됩니다.</p></div>
+      <div class="panel-head"><span class="kicker">(05) — SEARCH</span><h2 class="title">키워드 검색</h2><p class="panel-desc">키워드로 영상·채널을 찾아 지표를 함께 봅니다. 검색 1회에 할당량 100이 사용됩니다.</p></div>
       <div class="card">
         <div class="grid">
           <label class="field wide">
@@ -366,7 +367,7 @@
 
     <!-- 영상 AI 분석 (테스트 중, 허용된 계정만) -->
     <section id="tab-vision" class="panel">
-      <div class="panel-head"><span class="kicker">(05) — VIDEO AI · BETA</span><h2 class="title">영상 AI 분석 <span class="beta">테스트 중</span></h2><p class="panel-desc">Gemini가 영상의 화면과 소리를 직접 보고 들어 구간별 내용, 장단점, 핵심 발언, 협찬 표기를 정리합니다. 공개 영상만 분석할 수 있습니다.</p></div>
+      <div class="panel-head"><span class="kicker">(03) — VIDEO AI · BETA</span><h2 class="title">영상 AI 분석 <span class="beta">테스트 중</span></h2><p class="panel-desc">Gemini가 영상의 화면과 소리를 직접 보고 들어 구간별 내용, 장단점, 핵심 발언, 협찬 표기를 정리합니다. 공개 영상만 분석할 수 있습니다.</p></div>
       <div class="card">
         <div class="grid">
           <label class="field wide">
@@ -512,6 +513,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261221-07"></script>
+  <script src="app.js?v=20261221-08"></script>
 </body>
 </html>

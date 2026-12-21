@@ -167,7 +167,7 @@ main::after { bottom: 64px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
 .grid .wide { grid-column: 1 / -1; }
 .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
-.row > .primary { margin-left: auto; }
+.row > .primary, .row > #gRun { margin-left: auto; } /* 분석 중 '중지'로 바뀌어도 오른쪽에 둔다 */
 .inline { display: inline-flex; align-items: center; gap: 8px; }
 .check { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--ink-2); }
 .check input { accent-color: var(--ink); width: 15px; height: 15px; }
@@ -533,7 +533,7 @@ body.modal-open { overflow: hidden; }
   .card { padding: 16px; }
   .two-col { grid-template-columns: 1fr; }
   .help dl { grid-template-columns: 1fr; }
-  .row > .primary { margin-left: 0; width: 100%; }
+  .row > .primary, .row > #gRun { margin-left: 0; width: 100%; }
   .modal { padding: 12px; }
   .modal-sheet { padding: 24px 18px 20px; }
   .modal-sheet .keyrow .primary { width: auto; }

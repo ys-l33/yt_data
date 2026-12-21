@@ -116,6 +116,35 @@ const videoUrl = id => {
   return `https://www.youtube.com/watch?v=${id}`;
 };
 
+// Gemini가 몰려서(503)·한도(429)·일시 오류(500)로 못 답하면 잠깐 기다렸다 다시, 그래도 안 되면 다음 모델로 넘어간다.
+// 전체 시간은 Vercel 함수 제한(300초) 안에 끝나도록 deadline으로 자른다.
+const RETRY = new Set([429, 500, 503, 504, 0]);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function modelOrder(preferred) {
+  const env = String(process.env.GEMINI_MODEL || '').trim();
+  if (env) return [env];
+  const l = await listModels();
+  const list = [preferred, workingModel, ...(l.ok ? l.usable.slice(0, 8) : [])].filter(Boolean);
+  return [...new Set(list)];
+}
+async function generate(models, body, { deadline, perTry = 240_000 }) {
+  const tried = [];
+  for (const m of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const left = deadline - Date.now();
+      if (left < 15_000) return { ok: false, tried, error: '시간이 모자라 더 시도하지 못했습니다.' };
+      const r = await gemini(`models/${m}:generateContent`, { method: 'POST', body, timeout: Math.min(perTry, left - 5_000) });
+      tried.push({ model: m, ok: r.ok, status: r.status, ms: r.ms, error: r.error });
+      if (r.ok) return { ...r, model: m, tried };
+      if (r.status === 0 && /초 안에/.test(r.error)) break;   // 시간 초과는 같은 모델로 다시 하지 않는다
+      if (!RETRY.has(r.status)) break;                       // 400·403·404 등은 다음 모델로
+      if (attempt === 0) await sleep(r.status === 429 ? 6_000 : 3_000);
+    }
+  }
+  return { ok: false, tried };
+}
+const triedText = tried => tried.map(t => `${t.model}: ${t.ok ? '성공' : (t.error || t.status)}`).join(' / ');
+
 // 연결 점검: 키 → 모델 목록 → 텍스트 → 유튜브 영상 순서로 하나씩 확인해 어디서 막히는지 보여 준다
 async function check(videoId) {
   const steps = [];
@@ -144,16 +173,22 @@ async function check(videoId) {
   add('모델 선택', true, `${model}${env ? ' (GEMINI_MODEL 설정값)' : ' (답이 온 모델 중 자동 선택)'}`);
 
   const urls = [...new Set([SAMPLE_VIDEO, ...(videoId ? [videoUrl(videoId)] : [])])];
-  // 두 영상은 동시에 확인한다 (서버 시간 제한 안에 끝나도록)
-  const vids = await Promise.all(urls.map(url => gemini(`models/${model}:generateContent`, {
-    method: 'POST', timeout: 200_000,
-    body: {
-      contents: [{ role: 'user', parts: [videoPart(url), { text: '이 영상을 한국어 한 문장으로 요약해 줘.' }] }],
-      generationConfig: { mediaResolution: 'MEDIA_RESOLUTION_LOW' },
-    },
-  })));
-  vids.forEach((v, i) => add(urls[i] === SAMPLE_VIDEO ? '유튜브 영상 (공식 예제 영상)' : '유튜브 영상 (입력한 영상)', v.ok, v.ok ? `응답: ${text(v.data).trim().slice(0, 120)}` : v.error, v.ms));
-  return { steps, model };
+  // 두 영상은 동시에 확인한다 (몰리면 다른 모델로 넘어가며, 서버 시간 제한 안에 끝나도록)
+  const order = [model, ...(await modelOrder()).filter(m => m !== model)];
+  const deadline = Date.now() + 200_000;
+  const vids = await Promise.all(urls.map(url => generate(order, {
+    contents: [{ role: 'user', parts: [videoPart(url), { text: '이 영상을 한국어 한 문장으로 요약해 줘.' }] }],
+    generationConfig: { mediaResolution: 'MEDIA_RESOLUTION_LOW' },
+  }, { deadline, perTry: 150_000 })));
+  let videoModel = '';
+  vids.forEach((v, i) => {
+    const name = urls[i] === SAMPLE_VIDEO ? '유튜브 영상 (공식 예제 영상)' : '유튜브 영상 (입력한 영상)';
+    if (v.ok) videoModel ||= v.model;
+    const retries = v.tried.length > 1 ? ` · 시도: ${triedText(v.tried)}` : '';
+    add(name, v.ok, v.ok ? `${v.model} 응답: ${text(v.data).trim().slice(0, 120)}${retries}` : `모두 실패 · 시도: ${triedText(v.tried)}${v.error ? ` · ${v.error}` : ''}`, v.tried.reduce((n, t) => n + (t.ms || 0), 0));
+  });
+  if (videoModel) workingModel = videoModel;
+  return { steps, model: videoModel || model };
 }
 
 export const POST = handle(async request => {
@@ -162,25 +197,28 @@ export const POST = handle(async request => {
 
   if (body.action === 'check') return json(200, await check(body.videoId));
 
+  const t0 = Date.now();
   const url = videoUrl(body.videoId);
-  const model = await pickModel(body.model);
+  if (body.model) await pickModel(body.model); // 이름 형식 확인
+  const order = await modelOrder(body.model);
   const low = body.detail !== 'high';
-  const r = await gemini(`models/${model}:generateContent`, {
-    method: 'POST',
-    body: {
-      contents: [{ role: 'user', parts: [videoPart(url), { text: VIDEO_PROMPT + (body.title ? `\n\n참고: 영상 제목은 "${String(body.title).slice(0, 200)}"이다.` : '') }] }],
-      generationConfig: { responseMimeType: 'application/json', temperature: 0.2, ...(low ? { mediaResolution: 'MEDIA_RESOLUTION_LOW' } : {}) },
-    },
-  });
+  const r = await generate(order, {
+    contents: [{ role: 'user', parts: [videoPart(url), { text: VIDEO_PROMPT + (body.title ? `\n\n참고: 영상 제목은 "${String(body.title).slice(0, 200)}"이다.` : '') }] }],
+    generationConfig: { responseMimeType: 'application/json', temperature: 0.2, ...(low ? { mediaResolution: 'MEDIA_RESOLUTION_LOW' } : {}) },
+  }, { deadline: t0 + 285_000 });
   if (!r.ok) {
-    const hint = r.status === 429 ? ' 사용량 한도에 걸렸습니다. 잠시 후 다시 시도해 주세요.'
-      : r.status === 404 ? ' 위 "연결 점검"으로 어디서 막히는지 확인해 주세요.'
-      : r.status === 400 ? ' 비공개·일부 공개·연령 제한 영상이거나 너무 긴 영상일 수 있습니다.'
+    const st = new Set(r.tried.map(t => t.status));
+    const hint = st.has(503) ? ' Gemini 서버에 요청이 몰려 있습니다. 몇 분 뒤 다시 시도해 주세요. (무료 등급 키는 몰릴 때 먼저 밀릴 수 있습니다.)'
+      : st.has(429) ? ' 사용량 한도에 걸렸습니다. 잠시 후 다시 시도해 주세요.'
+      : st.has(400) ? ' 비공개·일부 공개·연령 제한 영상이거나 너무 긴 영상일 수 있습니다.'
+      : st.has(0) ? ' 영상이 길어 시간 안에 끝나지 않았을 수 있습니다. “빠르게”로 바꾸거나 더 짧은 영상으로 시도해 주세요.'
       : '';
-    throw new HttpError(502, `영상 분석에 실패했습니다. (모델 ${model} · Gemini 응답: ${r.error})${hint}`);
+    throw new HttpError(502, `영상 분석에 실패했습니다. (시도: ${triedText(r.tried) || '없음'}${r.error ? ` · ${r.error}` : ''})${hint}`);
   }
+  const model = r.model;
+  workingModel = model;
   const cand = r.data?.candidates?.[0];
   const data = parseJson(text(r.data));
   if (!data) throw new HttpError(502, `Gemini가 형식에 맞는 답을 주지 않았습니다. (종료 이유: ${cand?.finishReason || r.data?.promptFeedback?.blockReason || '알 수 없음'})`);
-  return json(200, { data, model, ms: r.ms, usage: usageOf(r.data) });
+  return json(200, { data, model, ms: Date.now() - t0, usage: usageOf(r.data), retries: r.tried.length - 1 });
 });

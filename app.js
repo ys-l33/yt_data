@@ -2406,6 +2406,7 @@ async function runVision() {
     vision.timer = setInterval(tick, 1000);
     const r = await api('gemini', { videoId: id, title: video.title, detail: $('#gDetail').value, model: store('gemini_model') || undefined }, { signal: ctrl.signal });
     vision.result = { ...r, detail: $('#gDetail').value };
+    if (r.model) store('gemini_model', r.model);
     setStatus('#gStatus', `영상 분석 완료 · ${elapsedKo(Math.round(r.ms / 1000))} 걸림`, 'ok');
     addRecent('vision', video.title);
   } catch (e) {

@@ -2371,7 +2371,8 @@ async function checkVision() {
   const tick = setInterval(() => setStatus('#gStatus', `연결 점검 중… ${Math.round((Date.now() - t0) / 1000)}초 (키 → 모델 → 텍스트 → 유튜브 영상 순서로 확인합니다)`, 'busy'), 1000);
   setStatus('#gStatus', '연결 점검 중…', 'busy');
   try {
-    const { steps } = await api('gemini', { action: 'check', videoId: id || undefined });
+    const { steps, model } = await api('gemini', { action: 'check', videoId: id || undefined });
+    if (model) store('gemini_model', model); // 답이 온 모델을 기억했다가 분석할 때 쓴다
     const ok = steps.every(s => s.ok);
     setStatus('#gStatus', ok ? '연결 점검 완료 · 모두 정상입니다.' : '연결 점검 완료 · 실패한 단계가 있습니다. 아래 내용을 확인해 주세요.', ok ? 'ok' : 'error');
     el.innerHTML = `<div class="card vcheck"><h4>Gemini 연결 점검 결과</h4><ol>${steps.map(s => `
@@ -2403,7 +2404,7 @@ async function runVision() {
     const tick = () => setStatus('#gStatus', `Gemini가 영상을 보고 듣는 중… ${elapsedKo(Math.round((Date.now() - t0) / 1000))} 경과 (영상 길이 ${fmt.durKo(video.duration)})`, 'busy');
     tick();
     vision.timer = setInterval(tick, 1000);
-    const r = await api('gemini', { videoId: id, title: video.title, detail: $('#gDetail').value }, { signal: ctrl.signal });
+    const r = await api('gemini', { videoId: id, title: video.title, detail: $('#gDetail').value, model: store('gemini_model') || undefined }, { signal: ctrl.signal });
     vision.result = { ...r, detail: $('#gDetail').value };
     setStatus('#gStatus', `영상 분석 완료 · ${elapsedKo(Math.round(r.ms / 1000))} 걸림`, 'ok');
     addRecent('vision', video.title);

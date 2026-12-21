@@ -64,10 +64,16 @@ async function listModels() {
   if (res.ok) modelCache = res;
   return res;
 }
+// 연결 점검에서 실제로 답한 모델을 기억해 둔다 (브라우저도 그 이름을 보내 준다)
+let workingModel = '';
 async function pickModel(wanted) {
   const env = String(process.env.GEMINI_MODEL || '').trim();
-  if (wanted) return wanted;
   if (env) return env;
+  if (wanted) {
+    if (!/^[\w.-]{3,80}$/.test(wanted)) throw new HttpError(400, '모델 이름이 올바르지 않습니다.');
+    return wanted;
+  }
+  if (workingModel) return workingModel;
   const l = await listModels();
   if (!l.ok) throw new HttpError(502, `Gemini 모델 목록을 가져오지 못했습니다. (${l.error})`);
   if (!l.usable.length) throw new HttpError(502, `이 키로 쓸 수 있는 Gemini 모델이 없습니다. (받은 모델: ${l.all.slice(0, 10).join(', ') || '없음'})`);
@@ -115,43 +121,49 @@ async function check(videoId) {
   const steps = [];
   const add = (name, ok, detail, ms) => steps.push({ name, ok, detail, ms });
   let k = '';
-  try { k = key(); } catch (e) { add('API 키', false, e.message); return steps; }
+  try { k = key(); } catch (e) { add('API 키', false, e.message); return { steps }; }
   add('API 키', true, `있음 (${k.length}자, ${k.startsWith('AIza') ? 'AIza로 시작' : '형식이 일반적인 Gemini 키(AIza…)와 다름'})`);
 
   const l = await listModels();
-  if (!l.ok) { add('모델 목록', false, l.error); return steps; }
+  if (!l.ok) { add('모델 목록', false, l.error); return { steps }; }
   add('모델 목록', true, `generateContent 가능 ${l.all.length}개 · 영상 분석 후보: ${l.usable.slice(0, 8).join(', ') || '없음'}`);
 
-  let model;
-  try { model = await pickModel(); } catch (e) { add('모델 선택', false, e.message); return steps; }
-  add('모델 선택', true, `${model}${process.env.GEMINI_MODEL ? ' (GEMINI_MODEL 설정값)' : ' (자동 선택)'}`);
-
-  const t = await gemini(`models/${model}:generateContent`, { method: 'POST', timeout: 60_000, body: { contents: [{ role: 'user', parts: [{ text: '"연결 성공"이라고만 답해 줘.' }] }] } });
-  add('텍스트 요청', t.ok, t.ok ? `응답: ${text(t.data).trim().slice(0, 40)}` : t.error, t.ms);
-  if (!t.ok) return steps;
+  // 텍스트 요청을 후보 모델 여러 개에 동시에 보내, 답이 온 모델 중 순위가 가장 높은 것을 쓴다
+  const env = String(process.env.GEMINI_MODEL || '').trim();
+  const candidates = env ? [env] : l.usable.slice(0, 5);
+  if (!candidates.length) { add('모델 선택', false, `영상 분석에 쓸 만한 모델이 없습니다. (받은 모델: ${l.all.slice(0, 10).join(', ')})`); return { steps }; }
+  const tests = await Promise.all(candidates.map(m => gemini(`models/${m}:generateContent`, {
+    method: 'POST', timeout: 40_000,
+    body: { contents: [{ role: 'user', parts: [{ text: '"연결 성공"이라고만 답해 줘.' }] }] },
+  }).then(r => ({ m, ...r }))));
+  for (const t of tests) add(`텍스트 요청 · ${t.m}`, t.ok, t.ok ? `응답: ${text(t.data).trim().slice(0, 40)}` : t.error, t.ms);
+  const good = tests.find(t => t.ok);
+  if (!good) { add('모델 선택', false, '텍스트 요청에 답한 모델이 없습니다. Google AI Studio에서 이 키의 사용량 한도와 결제 상태를 확인해 주세요.'); return { steps }; }
+  const model = good.m;
+  workingModel = model;
+  add('모델 선택', true, `${model}${env ? ' (GEMINI_MODEL 설정값)' : ' (답이 온 모델 중 자동 선택)'}`);
 
   const urls = [...new Set([SAMPLE_VIDEO, ...(videoId ? [videoUrl(videoId)] : [])])];
-  for (const url of urls) {
-    const v = await gemini(`models/${model}:generateContent`, {
-      method: 'POST', timeout: 120_000,
-      body: {
-        contents: [{ role: 'user', parts: [videoPart(url), { text: '이 영상을 한국어 한 문장으로 요약해 줘.' }] }],
-        generationConfig: { mediaResolution: 'MEDIA_RESOLUTION_LOW' },
-      },
-    });
-    add(url === SAMPLE_VIDEO ? '유튜브 영상 (공식 예제 영상)' : '유튜브 영상 (입력한 영상)', v.ok, v.ok ? `응답: ${text(v.data).trim().slice(0, 120)}` : v.error, v.ms);
-  }
-  return steps;
+  // 두 영상은 동시에 확인한다 (서버 시간 제한 안에 끝나도록)
+  const vids = await Promise.all(urls.map(url => gemini(`models/${model}:generateContent`, {
+    method: 'POST', timeout: 200_000,
+    body: {
+      contents: [{ role: 'user', parts: [videoPart(url), { text: '이 영상을 한국어 한 문장으로 요약해 줘.' }] }],
+      generationConfig: { mediaResolution: 'MEDIA_RESOLUTION_LOW' },
+    },
+  })));
+  vids.forEach((v, i) => add(urls[i] === SAMPLE_VIDEO ? '유튜브 영상 (공식 예제 영상)' : '유튜브 영상 (입력한 영상)', v.ok, v.ok ? `응답: ${text(v.data).trim().slice(0, 120)}` : v.error, v.ms));
+  return { steps, model };
 }
 
 export const POST = handle(async request => {
   await requireUser(request);
   const body = await readJson(request, 20_000);
 
-  if (body.action === 'check') return json(200, { steps: await check(body.videoId) });
+  if (body.action === 'check') return json(200, await check(body.videoId));
 
   const url = videoUrl(body.videoId);
-  const model = await pickModel();
+  const model = await pickModel(body.model);
   const low = body.detail !== 'high';
   const r = await gemini(`models/${model}:generateContent`, {
     method: 'POST',

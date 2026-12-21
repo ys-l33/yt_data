@@ -727,9 +727,11 @@ select:disabled { cursor: default; }
 .vcheck li.fail .vc-detail { color: var(--error); }
 .vlist { list-style: none; margin: 0; padding: 0 !important; }
 .ai-sw .vlist li, .ai-ad .vlist li { display: flex; gap: 10px; align-items: baseline; margin: 0; padding: 7px 0; border-top: 1px solid var(--rule); }
-.vlist .tlink { flex-shrink: 0; font-family: var(--f-cond); font-size: 13.5px; font-weight: 600; min-width: 42px; }
+.vlist .tlink { flex-shrink: 0; min-width: 44px; }
 .vlist q { quotes: "“" "”"; }
-.tlink { color: var(--green); text-decoration: none; }
+.tlink { font-family: var(--f-body); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--green); text-decoration: none; }
+.vtime { font-size: 13px; }
+.vt-sep { margin: 0 6px; color: var(--ink-2); }
 .tlink:hover { text-decoration: underline; }
 .cvid.vbody { border: 0; padding: 0; margin: 4px 0 0; background: none; }
 #tab-vision #gDetail { min-width: 180px; }

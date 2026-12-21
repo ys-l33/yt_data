@@ -2442,7 +2442,7 @@ function renderVision() {
       </div>
       <h4>구간별 내용</h4>
       <div class="tablewrap"><table class="data vid-seg"><thead><tr><th>구간</th><th>제목</th><th>내용</th></tr></thead>
-        <tbody>${arr(d.segments).map(s => `<tr><td class="nowrap">${T(s.start)} – ${esc(s.end)}</td><td><b>${esc(s.title)}</b></td><td class="text">${esc(s.summary)}</td></tr>`).join('')}</tbody></table></div>
+        <tbody>${arr(d.segments).map(s => `<tr><td class="nowrap vtime">${T(s.start)}<span class="vt-sep">–</span>${T(s.end)}</td><td><b>${esc(s.title)}</b></td><td class="text">${esc(s.summary)}</td></tr>`).join('')}</tbody></table></div>
       <div class="two-col ai-sw">
         <div class="op op-pos"><h4><span class="dot s-pos"></span>리뷰어가 말한 장점</h4>${list(d.reviewer_pros, x => `<li>${T(x.time)}<span>${esc(x.point)}</span></li>`)}</div>
         <div class="op op-neg"><h4><span class="dot s-neg"></span>리뷰어가 말한 단점</h4>${list(d.reviewer_cons, x => `<li>${T(x.time)}<span>${esc(x.point)}</span></li>`)}</div>

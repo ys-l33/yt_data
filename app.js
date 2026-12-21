@@ -3173,12 +3173,9 @@ async function loadRecentAccount() {
     recentAcct.items = Array.isArray(items) ? items : [];
     recentAcct.on = true;
     const local = localRecent();
-    if (local.length) {
-      const seen = new Set(recentAcct.items.map(r => JSON.stringify([r.tab, r.values])));
-      const merged = [...recentAcct.items, ...local.filter(r => !seen.has(JSON.stringify([r.tab, r.values])))].sort((a, b) => b.at - a.at);
-      saveRecent(merged);
-      store('yt_recent', null);
-    }
+    const merged = dedupeRecent([...recentAcct.items, ...local]).slice(0, RECENT_MAX);
+    if (local.length || merged.length !== recentAcct.items.length) saveRecent(merged);
+    if (local.length) store('yt_recent', null);
   } catch {
     recentAcct.on = false;
   }
@@ -3193,12 +3190,24 @@ function snapshotPanel(name) {
   return values;
 }
 
+// 같은 기록인지 가리는 기준. 단일 영상 분석은 옵션이 달라도 같은 영상이면 같은 기록으로 본다(예전 댓글·영상 AI 탭 기록 포함).
+function recentKey(r) {
+  if (['single', 'comments', 'vision'].includes(r.tab)) {
+    const id = parseVideoId(r.values?.oVideo || r.values?.cVideo || r.values?.gVideo || '');
+    if (id) return 'single:' + id;
+  }
+  return JSON.stringify([r.tab, r.values]);
+}
+
+// 최신 순으로 두고 같은 기록은 가장 최근 1건만 남긴다
+function dedupeRecent(list) {
+  const seen = new Set();
+  return [...list].sort((a, b) => b.at - a.at).filter(r => { const k = recentKey(r); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+
 function addRecent(tab, label) {
-  const values = snapshotPanel(tab);
-  const key = JSON.stringify([tab, values]);
-  const list = loadRecent().filter(r => JSON.stringify([r.tab, r.values]) !== key);
-  list.unshift({ tab, label: String(label || '').slice(0, 80), values, at: Date.now() });
-  saveRecent(list);
+  const item = { tab, label: String(label || '').slice(0, 80), values: snapshotPanel(tab), at: Date.now() };
+  saveRecent(dedupeRecent([item, ...loadRecent()]));
 }
 
 function restoreRecent(item) {
